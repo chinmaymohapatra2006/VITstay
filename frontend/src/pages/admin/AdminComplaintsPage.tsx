@@ -52,6 +52,7 @@ export function AdminComplaintsPage() {
   const [analytics, setAnalytics] = useState<AdminComplaintAnalytics | null>(null);
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [hostelFilter, setHostelFilter] = useState('all');
@@ -87,6 +88,7 @@ export function AdminComplaintsPage() {
       setComplaints(listRes.complaints);
       setAnalytics(analyticsRes);
       setHostels(hostelsRes.hostels);
+      setHasLoaded(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load campus complaints.');
     } finally {
@@ -377,7 +379,7 @@ export function AdminComplaintsPage() {
         </div>
       </Card>
 
-      {loading ? (
+      {loading && !hasLoaded ? (
         <DashboardSkeleton />
       ) : error ? (
         <ErrorState title="Unable to load Admin Complaints" message={error} onRetry={loadData} />

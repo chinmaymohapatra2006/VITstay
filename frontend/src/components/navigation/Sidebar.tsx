@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, LogOut, ShieldCheck, X } from 'lucide-react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { getRoleLabel } from '../../config/roles';
 import { PublicUser, UserRole } from '../../types/auth';
 import { Logo } from '../common/Logo';
@@ -53,6 +53,24 @@ export function Sidebar({
   onRequestLogout,
 }: SidebarProps) {
   const theme = portalTheme[role];
+  const location = useLocation();
+  const activeFilter = new URLSearchParams(location.search).get('filter');
+
+  const isQueryAwareActive = (itemTo: string, routerActive: boolean): boolean => {
+    const [targetPath, targetQuery] = itemTo.split('?');
+    if (targetQuery) {
+      const targetFilter = new URLSearchParams(targetQuery).get('filter');
+      return (
+        location.pathname === targetPath &&
+        (targetFilter !== null ? activeFilter === targetFilter : location.search === `?${targetQuery}`)
+      );
+    }
+    const hasFilterSiblings = navItems.some((n) => n.to.startsWith(`${targetPath}?filter=`));
+    if (hasFilterSiblings) {
+      return routerActive && !activeFilter;
+    }
+    return routerActive;
+  };
 
   const renderSidebarContent = (isCollapsed: boolean) => (
     <div className={`flex h-full flex-col ${theme.sidebarBg} text-slate-200`}>
@@ -117,15 +135,16 @@ export function Sidebar({
               to={item.to}
               onClick={onCloseMobile}
               title={isCollapsed ? item.label : undefined}
-              className={({ isActive }) =>
-                `group flex items-center ${
+              className={({ isActive }) => {
+                const resolvedActive = isQueryAwareActive(item.to, isActive);
+                return `group flex items-center ${
                   isCollapsed ? 'justify-center px-2' : 'justify-between px-3'
                 } rounded-xl py-2.5 text-sm font-medium transition-colors ${
-                  isActive
+                  resolvedActive
                     ? theme.activeItem
                     : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                }`
-              }
+                }`;
+              }}
             >
               <span className={`flex items-center ${isCollapsed ? '' : 'gap-3 min-w-0'}`}>
                 <Icon className="h-4 w-4 shrink-0 opacity-90" />

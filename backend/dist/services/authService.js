@@ -98,7 +98,7 @@ export function getDemoAccountHints() {
     const primaryIds = ['user-student-1', 'user-warden-1', 'user-admin-1'];
     return primaryIds
         .map((id) => store.users.find((u) => u.id === id))
-        .filter((u) => Boolean(u))
+        .filter((u) => Boolean(u && u.status === 'active'))
         .map((u) => ({
         role: u.role,
         label: u.role === 'student' ? 'Student Demo' : u.role === 'warden' ? 'Warden Demo' : 'Admin Demo',

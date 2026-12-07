@@ -9,9 +9,9 @@ import {
   Sparkles,
   Wrench,
 } from 'lucide-react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, Input } from '../../components/ui';
-import { getDashboardPathByRole } from '../../config/roles';
+import { resolvePostLoginPath } from '../../config/roles';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { AuthLayout } from '../../layouts/AuthLayout';
@@ -22,6 +22,7 @@ export function StaffLoginPage() {
   const { user, isAuthenticated, loginStaff } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -47,7 +48,7 @@ export function StaffLoginPage() {
   }, []);
 
   if (isAuthenticated && user) {
-    return <Navigate to={getDashboardPathByRole(user.role)} replace />;
+    return <Navigate to={resolvePostLoginPath(user.role, location.state)} replace />;
   }
 
   const handleApplyDemo = (acc: StaffDemoAccountHint) => {
@@ -87,7 +88,7 @@ export function StaffLoginPage() {
         title: `Welcome, ${loggedInUser.fullName}`,
         description: 'Signed in to VITStay Operations & Maintenance Portal.',
       });
-      navigate('/staff/dashboard', { replace: true });
+      navigate(resolvePostLoginPath(loggedInUser.role, location.state), { replace: true });
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Unable to authenticate staff account.');
     } finally {

@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
 import { store } from '../data/store.js';
+import { toPublicUser } from '../middleware/authMiddleware.js';
 import { ForbiddenError, NotFoundError, ValidationError, } from '../utils/errors.js';
 import { getStudentUserId, notifyHostelWardens, pushNotificationOnce, recordActivityLog, } from '../utils/notifications.js';
+import { ensurePlainObject, getLocalTodayIsoDate, optionalTrimmedString, requireEnumValue, requireNonEmptyString, requireValidCalendarDate, } from '../utils/validation.js';
 const LEAVE_TYPES = [
     'Home Visit',
     'Weekend Outpass',
@@ -15,10 +17,11 @@ const ANNOUNCEMENT_CATEGORIES = [
     'Security',
     'Events',
 ];
-export function createLeaveRequest(user, payload) {
+export function createLeaveRequest(user, rawPayload) {
     if (user.role !== 'student' || !user.studentId) {
         throw new ForbiddenError('Only students can submit leave/outpass requests');
     }
+    const payload = ensurePlainObject(rawPayload);
     const student = store.students.find((s) => s.id === user.studentId);
     if (!student)
         throw new NotFoundError('Student profile not found');
@@ -29,15 +32,16 @@ export function createLeaveRequest(user, payload) {
     const room = store.rooms.find((r) => r.id === student.roomId);
     if (!hostel || !room)
         throw new NotFoundError('Student hostel or room not found');
-    if (!LEAVE_TYPES.includes(payload.leaveType)) {
-        throw new ValidationError('Invalid leave type');
-    }
-    const fromDate = (payload.fromDate ?? '').trim();
-    const toDate = (payload.toDate ?? '').trim();
-    const destination = (payload.destination ?? '').trim();
-    const reason = (payload.reason ?? '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
-        throw new ValidationError('Departure and return dates must be in YYYY-MM-DD format');
+    const leaveType = requireEnumValue(payload.leaveType, LEAVE_TYPES, 'Leave type');
+    const fromDate = requireValidCalendarDate(payload.fromDate, 'Departure date');
+    const toDate = requireValidCalendarDate(payload.toDate, 'Return date');
+    const destination = requireNonEmptyString(payload.destination, 'Destination');
+    const reason = requireNonEmptyString(payload.reason, 'Reason');
+    const departureTime = optionalTrimmedString(payload.departureTime, 'Departure time');
+    const returnTime = optionalTrimmedString(payload.returnTime, 'Return time');
+    const todayStr = getLocalTodayIsoDate();
+    if (fromDate < todayStr) {
+        throw new ValidationError('Departure date cannot be in the past');
     }
     if (toDate < fromDate) {
         throw new ValidationError('Return date cannot be earlier than departure date');
@@ -61,11 +65,11 @@ export function createLeaveRequest(user, payload) {
         hostelId: hostel.id,
         hostelName: hostel.name,
         roomNumber: room.roomNumber,
-        leaveType: payload.leaveType,
+        leaveType,
         fromDate,
         toDate,
-        departureTime: payload.departureTime?.trim() || undefined,
-        returnTime: payload.returnTime?.trim() || undefined,
+        departureTime,
+        returnTime,
         destination,
         reason,
         status: 'pending',
@@ -90,10 +94,11 @@ export function cancelLeaveRequest(user, leaveId) {
     recordActivityLog(leave.hostelId, leave.hostelName, user.fullName, user.role, `Cancelled outpass request ${leave.requestCode}`, 'leave');
     return leave;
 }
-export function reviewLeaveRequest(user, leaveId, payload) {
+export function reviewLeaveRequest(user, leaveId, rawPayload) {
     if (user.role !== 'warden' && user.role !== 'admin') {
         throw new ForbiddenError('Only wardens and administrators can approve or reject leave requests');
     }
+    const payload = ensurePlainObject(rawPayload);
     const leave = store.leaveRequests.find((l) => l.id === leaveId);
     if (!leave)
         throw new NotFoundError('Leave request not found');
@@ -103,41 +108,42 @@ export function reviewLeaveRequest(user, leaveId, payload) {
     if (leave.status !== 'pending') {
         throw new ValidationError(`Leave request ${leave.requestCode} has already been ${leave.status}`);
     }
-    const remarks = (payload.remarks ?? '').trim();
-    if (payload.decision === 'reject' && remarks.length < 4) {
+    const decision = requireEnumValue(payload.decision, ['approve', 'reject'], 'Decision');
+    const remarks = optionalTrimmedString(payload.remarks, 'Remarks') ?? '';
+    if (decision === 'reject' && remarks.length < 4) {
         throw new ValidationError('Please provide rejection remarks (at least 4 characters)');
     }
-    if (payload.decision !== 'approve' && payload.decision !== 'reject') {
-        throw new ValidationError('Decision must be approve or reject');
-    }
-    leave.status = payload.decision === 'approve' ? 'approved' : 'rejected';
+    leave.status = decision === 'approve' ? 'approved' : 'rejected';
     leave.reviewedBy = user.fullName;
     leave.wardenRemarks =
         remarks ||
-            (payload.decision === 'approve' ? 'Outpass approved by hostel office.' : 'Declined.');
+            (decision === 'approve' ? 'Outpass approved by hostel office.' : 'Declined.');
     pushNotificationOnce(getStudentUserId(leave.studentId), `Outpass ${leave.requestCode} ${leave.status === 'approved' ? 'Approved' : 'Rejected'}`, `${user.fullName}: ${leave.wardenRemarks}`, leave.status === 'approved' ? 'success' : 'warning', '/student/leave-outpass');
     recordActivityLog(leave.hostelId, leave.hostelName, user.fullName, user.role, `${leave.status === 'approved' ? 'Approved' : 'Rejected'} outpass ${leave.requestCode} for ${leave.studentName}`, 'leave');
     return leave;
 }
-export function createAnnouncementForUser(user, payload) {
+export function createAnnouncementForUser(user, rawPayload) {
     if (user.role !== 'warden' && user.role !== 'admin') {
         throw new ForbiddenError('Only wardens and administrators can publish announcements');
     }
-    const title = (payload.title ?? '').trim();
-    const content = (payload.content ?? '').trim();
+    const payload = ensurePlainObject(rawPayload);
+    const title = requireNonEmptyString(payload.title, 'Announcement title');
+    const content = requireNonEmptyString(payload.content, 'Announcement content');
     if (title.length < 4 || title.length > 140) {
         throw new ValidationError('Announcement title must be between 4 and 140 characters');
     }
     if (content.length < 10 || content.length > 800) {
         throw new ValidationError('Announcement content must be between 10 and 800 characters');
     }
-    const category = payload.category && ANNOUNCEMENT_CATEGORIES.includes(payload.category)
+    const category = typeof payload.category === 'string' &&
+        ANNOUNCEMENT_CATEGORIES.includes(payload.category)
         ? payload.category
         : 'General';
     const priority = payload.priority === 'urgent' || payload.priority === 'important'
         ? payload.priority
         : 'normal';
-    let targetHostelId = payload.targetHostelId?.trim() || (user.role === 'admin' ? 'all' : '');
+    let targetHostelId = optionalTrimmedString(payload.targetHostelId, 'Target hostel') ??
+        (user.role === 'admin' ? 'all' : '');
     if (user.role === 'warden') {
         const scope = user.assignedHostelIds ?? [];
         if (!targetHostelId) {
@@ -218,6 +224,5 @@ export function toggleUserStatusForAdmin(actor, targetUserId, status) {
             staff.active = user.status === 'active';
     }
     recordActivityLog('system', 'Campus Wide', actor.fullName, actor.role, `Set user ${user.fullName} (${user.role}) status to ${user.status}`, 'auth');
-    const { password: _hidden, ...safe } = user;
-    return safe;
+    return toPublicUser(user);
 }

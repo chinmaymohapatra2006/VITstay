@@ -8,11 +8,19 @@ function optionalAuthenticate(req, _res, next) {
     const token = extractBearerToken(req);
     if (token) {
         const session = store.sessions.get(token);
-        if (session && Date.now() <= session.expiresAt) {
-            const user = store.users.find((u) => u.id === session.userId && u.status === 'active');
-            if (user) {
-                req.user = toPublicUser(user);
-                req.authToken = token;
+        if (session) {
+            if (Date.now() > session.expiresAt) {
+                store.sessions.delete(token);
+            }
+            else {
+                const user = store.users.find((u) => u.id === session.userId && u.status === 'active');
+                if (user) {
+                    req.user = toPublicUser(user);
+                    req.authToken = token;
+                }
+                else {
+                    store.sessions.delete(token);
+                }
             }
         }
     }

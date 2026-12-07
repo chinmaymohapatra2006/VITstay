@@ -49,7 +49,7 @@ export function ComplaintReviewDrawer({
 
   // Action sub-panels
   const [actionMode, setActionMode] = useState<
-    null | 'resolve' | 'reject' | 'on_hold' | 'reopen' | 'escalate'
+    null | 'resolve' | 'reject' | 'on_hold' | 'reopen' | 'revision' | 'escalate'
   >(null);
   const [reasonInput, setReasonInput] = useState('');
   const [resolveSummary, setResolveSummary] = useState('');
@@ -65,9 +65,11 @@ export function ComplaintReviewDrawer({
     try {
       const res = await complaintService.getAvailableStaff(c.hostelId, c.category);
       setStaffList(res.staff);
-      setSelectedStaffId(c.assignedStaffId || res.staff[0]?.id || '');
+      const assignedActive = res.staff.some((s) => s.id === c.assignedStaffId);
+      setSelectedStaffId(assignedActive && c.assignedStaffId ? c.assignedStaffId : res.staff[0]?.id || '');
     } catch {
       setStaffList([]);
+      setSelectedStaffId('');
     }
   }, []);
 
@@ -94,13 +96,20 @@ export function ComplaintReviewDrawer({
 
   if (!complaint) return null;
 
-  const validNextStatuses = VALID_STATUS_TRANSITIONS[complaint.status] ?? [];
+  const validNextStatuses = (VALID_STATUS_TRANSITIONS[complaint.status] ?? []).filter((next) => {
+    if (next === 'assigned' && !complaint.assignedStaffId) return false;
+    if (next === 'resolution_submitted') return false;
+    return true;
+  });
   const isTerminal =
     complaint.status === 'resolved' ||
     complaint.status === 'closed' ||
     complaint.status === 'rejected';
 
-  const runAction = async (fn: () => Promise<{ complaint: MaintenanceComplaint }>, msg: string) => {
+  const runAction = async (
+    fn: () => Promise<{ complaint: MaintenanceComplaint }>,
+    msg: string
+  ): Promise<boolean> => {
     setBusy(true);
     try {
       const res = await fn();
@@ -108,20 +117,22 @@ export function ComplaintReviewDrawer({
       setActionMode(null);
       setReasonInput('');
       showToast({ variant: 'success', title: msg });
+      return true;
     } catch (err) {
       showToast({
         variant: 'error',
         title: 'Action failed',
         description: err instanceof Error ? err.message : 'Unable to update complaint.',
       });
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const handleAssign = () => {
+  const handleAssign = async () => {
     if (!selectedStaffId) return;
-    void runAction(
+    const ok = await runAction(
       () =>
         complaintService.assignStaff(
           scopeRole,
@@ -131,7 +142,9 @@ export function ComplaintReviewDrawer({
         ),
       'Personnel assigned'
     );
-    setAssignRemarks('');
+    if (ok) {
+      setAssignRemarks('');
+    }
   };
 
   const handleUnassign = () => {
@@ -159,6 +172,10 @@ export function ComplaintReviewDrawer({
     }
     if (target === 'on_hold') {
       setActionMode('on_hold');
+      return;
+    }
+    if (complaint.status === 'resolution_submitted' && target === 'in_progress') {
+      setActionMode('revision');
       return;
     }
     if (
@@ -189,6 +206,11 @@ export function ComplaintReviewDrawer({
         () => complaintService.updateStatus(scopeRole, complaint.id, 'on_hold', reasonInput),
         'Complaint placed On Hold'
       );
+    } else if (actionMode === 'revision') {
+      void runAction(
+        () => complaintService.updateStatus(scopeRole, complaint.id, 'in_progress', reasonInput),
+        'Revision requested from technician'
+      );
     } else if (actionMode === 'reopen') {
       const target: ComplaintStatus =
         complaint.status === 'rejected' ? 'under_review' : 'in_progress';
@@ -217,23 +239,29 @@ export function ComplaintReviewDrawer({
     );
   };
 
-  const handlePostOfficialUpdate = (e: React.FormEvent) => {
+  const handlePostOfficialUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!officialUpdateText.trim()) return;
-    void runAction(
+    const ok = await runAction(
       () =>
         complaintService.addOfficialUpdate(scopeRole, complaint.id, officialUpdateText.trim()),
       'Student-visible update posted'
-    ).then(() => setOfficialUpdateText(''));
+    );
+    if (ok) {
+      setOfficialUpdateText('');
+    }
   };
 
-  const handlePostInternalNote = (e: React.FormEvent) => {
+  const handlePostInternalNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!internalNoteText.trim()) return;
-    void runAction(
+    const ok = await runAction(
       () => complaintService.addInternalNote(scopeRole, complaint.id, internalNoteText.trim()),
       'Internal note saved'
-    ).then(() => setInternalNoteText(''));
+    );
+    if (ok) {
+      setInternalNoteText('');
+    }
   };
 
   return (
@@ -506,6 +534,8 @@ export function ComplaintReviewDrawer({
                       value={resolveSummary}
                       onChange={(e) => setResolveSummary(e.target.value)}
                       placeholder="e.g., Replaced faulty thermostat sensor and tested cooling"
+                      minLength={5}
+                      maxLength={400}
                       required
                     />
                     <Input
@@ -513,6 +543,8 @@ export function ComplaintReviewDrawer({
                       value={resolveWork}
                       onChange={(e) => setResolveWork(e.target.value)}
                       placeholder="e.g., Disassembled control panel, fitted new relay, verified 30 min run"
+                      minLength={5}
+                      maxLength={500}
                       required
                     />
                     <Input
@@ -547,6 +579,8 @@ export function ComplaintReviewDrawer({
                         ? 'Rejection Reason (Required)'
                         : actionMode === 'on_hold'
                         ? 'Reason for Placing On Hold (Required)'
+                        : actionMode === 'revision'
+                        ? 'Revision Remarks for Technician (Required)'
                         : actionMode === 'reopen'
                         ? 'Reason for Reopening (Required)'
                         : 'Escalation Reason (Required)'}
@@ -555,6 +589,8 @@ export function ComplaintReviewDrawer({
                       value={reasonInput}
                       onChange={(e) => setReasonInput(e.target.value)}
                       placeholder="Provide a clear explanation..."
+                      minLength={actionMode === 'escalate' ? 5 : 4}
+                      maxLength={300}
                       required
                     />
                     <div className="flex justify-end gap-2">

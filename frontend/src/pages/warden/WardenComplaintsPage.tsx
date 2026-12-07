@@ -39,6 +39,7 @@ export function WardenComplaintsPage() {
   const [complaints, setComplaints] = useState<MaintenanceComplaint[]>([]);
   const [stats, setStats] = useState<WardenComplaintStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [statusFilter, setStatusFilter] = useState('all');
@@ -72,6 +73,7 @@ export function WardenComplaintsPage() {
       ]);
       setComplaints(listRes.complaints);
       setStats(statsRes.stats);
+      setHasLoaded(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load block complaints.');
     } finally {
@@ -306,7 +308,7 @@ export function WardenComplaintsPage() {
         </div>
       </Card>
 
-      {loading ? (
+      {loading && !hasLoaded ? (
         <DashboardSkeleton />
       ) : error ? (
         <ErrorState title="Unable to load Warden Complaints" message={error} onRetry={loadData} />

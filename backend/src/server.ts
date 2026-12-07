@@ -3,7 +3,17 @@ import { env } from './config/env.js';
 
 const app = createApp();
 
-app.listen(env.port, () => {
+const server = app.listen(env.port, () => {
   console.log(`VITStay Backend API listening on http://localhost:${env.port}`);
   console.log(`Environment: ${env.nodeEnv} | CORS Origin: ${env.corsOrigin}`);
+});
+
+server.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(
+      `[VITStay] Port ${env.port} is already in use. Stop the existing process or update PORT in backend/.env.`
+    );
+    process.exit(1);
+  }
+  throw err;
 });

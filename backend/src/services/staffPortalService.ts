@@ -26,6 +26,14 @@ import {
   pushNotificationOnce,
   recordActivityLog,
 } from '../utils/notifications.js';
+import {
+  ensurePlainObject,
+  optionalTrimmedString,
+  requireNonEmptyString,
+  requireValidCalendarDate,
+  requireValidPhone,
+} from '../utils/validation.js';
+import { syncStaffAvailability } from './complaintService.js';
 
 const PRIORITY_WEIGHT: Record<ComplaintPriority, number> = {
   low: 1,
@@ -189,8 +197,7 @@ export function getStaffDashboard(user: PublicUser) {
     .filter(
       (a) =>
         a.category === 'complaint' &&
-        (staff.assignedHostelIds.includes(a.hostelId) ||
-          Array.from(assignedTicketCodes).some((code) => a.action.includes(code)))
+        Array.from(assignedTicketCodes).some((code) => a.action.includes(code))
     )
     .slice(0, 8);
 
@@ -435,7 +442,7 @@ export function startStaffTask(user: PublicUser, idOrCode: string, note?: string
 export function addStaffProgressNote(
   user: PublicUser,
   idOrCode: string,
-  payload: { note: string; visibleToStudent?: boolean }
+  rawPayload: unknown
 ) {
   const { staff } = getAuthenticatedStaffContext(user);
   const complaint = getAssignedComplaintOrThrow(staff, idOrCode);
@@ -444,7 +451,8 @@ export function addStaffProgressNote(
     throw new ValidationError('Cannot add progress updates to a closed or resolved task');
   }
 
-  const note = (payload.note ?? '').trim();
+  const payload = ensurePlainObject(rawPayload);
+  const note = requireNonEmptyString(payload.note, 'Progress note');
   if (note.length < 4 || note.length > 400) {
     throw new ValidationError('Progress note must be between 4 and 400 characters');
   }
@@ -458,7 +466,7 @@ export function addStaffProgressNote(
     createdAt: nowIso,
   });
 
-  if (payload.visibleToStudent) {
+  if (Boolean(payload.visibleToStudent)) {
     complaint.comments.push({
       id: `cmt-${crypto.randomUUID().slice(0, 8)}`,
       authorName: staff.fullName,
@@ -467,6 +475,14 @@ export function addStaffProgressNote(
       kind: 'official_update',
       createdAt: nowIso,
     });
+    const studentUserId = store.students.find((s) => s.id === complaint.studentId)?.userId;
+    pushNotificationOnce(
+      studentUserId,
+      `Technician Update on ${complaint.ticketCode}`,
+      `${staff.fullName}: ${note}`,
+      'info',
+      '/student/complaints'
+    );
   }
 
   complaint.statusHistory.push({
@@ -495,7 +511,7 @@ export function addStaffProgressNote(
 export function holdStaffTask(
   user: PublicUser,
   idOrCode: string,
-  payload: { reason: string; details?: string; expectedResumeDate?: string }
+  rawPayload: unknown
 ) {
   const { staff } = getAuthenticatedStaffContext(user);
   const complaint = getAssignedComplaintOrThrow(staff, idOrCode);
@@ -510,22 +526,27 @@ export function holdStaffTask(
     );
   }
 
-  const reason = (payload.reason ?? '').trim();
+  const payload = ensurePlainObject(rawPayload);
+  const reason = requireNonEmptyString(payload.reason, 'Hold reason');
   if (reason.length < 4 || reason.length > 160) {
     throw new ValidationError('Hold reason is required (4–160 characters)');
   }
+  const details = optionalTrimmedString(payload.details, 'Hold details');
+  const expectedResumeDate =
+    payload.expectedResumeDate !== undefined && payload.expectedResumeDate !== ''
+      ? requireValidCalendarDate(payload.expectedResumeDate, 'Expected resume date')
+      : undefined;
 
   const nowIso = new Date().toISOString();
   complaint.status = 'on_hold';
   complaint.holdReason = reason;
-  complaint.holdDetails = payload.details?.trim() || undefined;
-  complaint.holdExpectedResumeDate = payload.expectedResumeDate?.trim() || undefined;
+  complaint.holdDetails = details;
+  complaint.holdExpectedResumeDate = expectedResumeDate;
   complaint.holdTimestamp = nowIso;
   complaint.updatedAt = nowIso;
+  syncStaffAvailability(staff.id);
 
-  const combinedNote = payload.details?.trim()
-    ? `${reason} — ${payload.details.trim()}`
-    : reason;
+  const combinedNote = details ? `${reason} — ${details}` : reason;
 
   complaint.statusHistory.push({
     id: `sh-${crypto.randomUUID().slice(0, 8)}`,
@@ -581,6 +602,10 @@ export function resumeStaffTask(user: PublicUser, idOrCode: string, note?: strin
   const nowIso = new Date().toISOString();
   complaint.status = 'in_progress';
   complaint.startedAt = complaint.startedAt ?? nowIso;
+  complaint.holdReason = undefined;
+  complaint.holdDetails = undefined;
+  complaint.holdExpectedResumeDate = undefined;
+  complaint.holdTimestamp = undefined;
   complaint.updatedAt = nowIso;
   staff.availability = 'busy';
 
@@ -617,7 +642,7 @@ export function resumeStaffTask(user: PublicUser, idOrCode: string, note?: strin
 export function submitStaffResolution(
   user: PublicUser,
   idOrCode: string,
-  payload: { summary: string; workPerformed: string; materialsUsed?: string; remarks?: string }
+  rawPayload: unknown
 ) {
   const { staff } = getAuthenticatedStaffContext(user);
   const complaint = getAssignedComplaintOrThrow(staff, idOrCode);
@@ -638,14 +663,17 @@ export function submitStaffResolution(
     );
   }
 
-  const summary = (payload.summary ?? '').trim();
-  const workPerformed = (payload.workPerformed ?? '').trim();
+  const payload = ensurePlainObject(rawPayload);
+  const summary = requireNonEmptyString(payload.summary, 'Resolution summary');
+  const workPerformed = requireNonEmptyString(payload.workPerformed, 'Work performed');
   if (summary.length < 5 || summary.length > 400) {
     throw new ValidationError('Resolution summary is required (5–400 characters)');
   }
   if (workPerformed.length < 5 || workPerformed.length > 500) {
     throw new ValidationError('Work performed details are required (5–500 characters)');
   }
+  const materialsUsed = optionalTrimmedString(payload.materialsUsed, 'Materials used');
+  const remarks = optionalTrimmedString(payload.remarks, 'Remarks');
 
   const nowIso = new Date().toISOString();
   complaint.status = 'resolution_submitted';
@@ -655,19 +683,14 @@ export function submitStaffResolution(
   complaint.resolutionDetails = {
     summary,
     workPerformed,
-    materialsUsed: payload.materialsUsed?.trim() || undefined,
+    materialsUsed,
     resolvedBy: staff.fullName,
     resolvedAt: nowIso,
   };
   complaint.updatedAt = nowIso;
 
   // Free up technician availability if no other active in_progress tasks remain
-  const remainingInProgress = store.complaints.some(
-    (c) => c.id !== complaint.id && c.assignedStaffId === staff.id && c.status === 'in_progress'
-  );
-  if (!remainingInProgress) {
-    staff.availability = 'available';
-  }
+  syncStaffAvailability(staff.id);
 
   complaint.statusHistory.push({
     id: `sh-${crypto.randomUUID().slice(0, 8)}`,
@@ -676,7 +699,7 @@ export function submitStaffResolution(
     timestamp: nowIso,
     actor: staff.fullName,
     actorRole: 'staff',
-    note: payload.remarks?.trim() ? `${summary} (${payload.remarks.trim()})` : summary,
+    note: remarks ? `${summary} (${remarks})` : summary,
   });
 
   complaint.comments.push({
@@ -811,17 +834,10 @@ export function updateStaffProfile(user: PublicUser, rawPayload: Record<string, 
   }
 
   if (phone !== undefined) {
-    if (
-      typeof phone !== 'string' ||
-      phone.trim().length < 8 ||
-      phone.trim().length > 20 ||
-      !/^[+\d\s()-]+$/.test(phone.trim())
-    ) {
-      throw new ValidationError('Phone number must be 8–20 valid characters');
-    }
-    staff.phone = phone.trim();
+    const cleanPhone = requireValidPhone(phone, 'Phone number');
+    staff.phone = cleanPhone;
     const userRecord = store.users.find((u) => u.id === user.id);
-    if (userRecord) userRecord.phone = phone.trim();
+    if (userRecord) userRecord.phone = cleanPhone;
   }
 
   if (availability !== undefined) {

@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, Check, CheckCheck } from 'lucide-react';
+import { Bell, Check, CheckCheck, ExternalLink } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useToast } from '../../hooks/useToast';
 import { serviceDataService } from '../../services/serviceDataService';
 import { NotificationItem } from '../../types/services';
 import { formatRelativeTime } from '../../utils/formatters';
+
+export const NOTIFICATIONS_UPDATED_EVENT = 'vitstay:notifications-updated';
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
@@ -11,6 +14,7 @@ export function NotificationBell() {
   const [loading, setLoading] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
   const { showToast } = useToast();
 
   const loadNotifications = useCallback(async () => {
@@ -27,6 +31,14 @@ export function NotificationBell() {
 
   useEffect(() => {
     void loadNotifications();
+  }, [loadNotifications]);
+
+  useEffect(() => {
+    const handleSync = () => {
+      void loadNotifications();
+    };
+    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, handleSync);
+    return () => window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, handleSync);
   }, [loadNotifications]);
 
   useEffect(() => {
@@ -50,6 +62,16 @@ export function NotificationBell() {
         variant: 'error',
         title: 'Failed to update notification',
       });
+    }
+  };
+
+  const handleNotificationClick = async (notif: NotificationItem) => {
+    if (!notif.read) {
+      await handleMarkRead(notif.id);
+    }
+    if (notif.link) {
+      setOpen(false);
+      navigate(notif.link);
     }
   };
 
@@ -77,7 +99,11 @@ export function NotificationBell() {
     <div className="relative" ref={containerRef}>
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          const next = !open;
+          setOpen(next);
+          if (next) void loadNotifications();
+        }}
         className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
         aria-label="Notifications"
       >
@@ -90,7 +116,7 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-40 mt-2 w-80 sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div className="fixed inset-x-3 top-16 z-40 sm:inset-x-auto sm:absolute sm:right-0 sm:top-auto sm:mt-2 sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">Notifications</h3>
@@ -132,12 +158,31 @@ export function NotificationBell() {
                     notif.read ? 'bg-white' : 'bg-indigo-50/40'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-900">{notif.title}</p>
-                    <p className="mt-0.5 text-xs text-slate-600 leading-relaxed">{notif.message}</p>
-                    <p className="mt-1 text-[11px] text-slate-400">
-                      {formatRelativeTime(notif.createdAt)}
-                    </p>
+                  <div className="min-w-0 flex-1">
+                    {notif.link ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleNotificationClick(notif)}
+                        className="group w-full text-left"
+                      >
+                        <p className="text-xs font-semibold text-slate-900 group-hover:text-indigo-700 inline-flex items-center gap-1">
+                          <span>{notif.title}</span>
+                          <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-600 leading-relaxed">{notif.message}</p>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {formatRelativeTime(notif.createdAt)}
+                        </p>
+                      </button>
+                    ) : (
+                      <>
+                        <p className="text-xs font-semibold text-slate-900">{notif.title}</p>
+                        <p className="mt-0.5 text-xs text-slate-600 leading-relaxed">{notif.message}</p>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {formatRelativeTime(notif.createdAt)}
+                        </p>
+                      </>
+                    )}
                   </div>
                   {!notif.read && (
                     <button

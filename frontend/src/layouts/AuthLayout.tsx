@@ -51,7 +51,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex items-center gap-2 text-xs text-slate-400 pt-2">
             <Shield className="h-3.5 w-3.5 text-indigo-400" />
-            <span>Hackathon Demo Foundation • Prompt 1 Architecture</span>
+            <span>Role-Isolated Campus Operations Platform</span>
           </div>
         </div>
       </div>

@@ -28,6 +28,7 @@ import {
   Button,
   Card,
   CardHeader,
+  ConfirmDialog,
   DashboardSkeleton,
   EmptyState,
   ErrorState,
@@ -82,6 +83,12 @@ export function AdminRoomsAllocationsPage() {
   const [rcrTargetRoomId, setRcrTargetRoomId] = useState('');
   const [rcrNote, setRcrNote] = useState('');
   const [savingRcr, setSavingRcr] = useState(false);
+
+  // Destructive confirmation modals
+  const [deactivateTarget, setDeactivateTarget] = useState<{ id: string; roomNumber: string } | null>(null);
+  const [deactivating, setDeactivating] = useState(false);
+  const [releaseTarget, setReleaseTarget] = useState<StudentRecord | null>(null);
+  const [releasing, setReleasing] = useState(false);
 
   const fetcher = useCallback(async () => {
     const [hostelsRes, roomsRes, studentsRes, analyticsRes, allocRes, rcrRes] = await Promise.all([
@@ -143,21 +150,52 @@ export function AdminRoomsAllocationsPage() {
     });
   }, [students, hostelFilter, search]);
 
+  const filteredRoomChanges = useMemo(() => {
+    return roomChanges.filter((rc) => {
+      if (
+        hostelFilter !== 'all' &&
+        rc.currentHostelId !== hostelFilter &&
+        rc.preferredHostelId !== hostelFilter
+      ) {
+        return false;
+      }
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        return (
+          rc.requestCode.toLowerCase().includes(q) ||
+          rc.studentName.toLowerCase().includes(q) ||
+          rc.registrationNumber.toLowerCase().includes(q) ||
+          rc.currentRoomNumber.toLowerCase().includes(q) ||
+          (rc.preferredRoomNumber ?? '').toLowerCase().includes(q) ||
+          rc.reason.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [roomChanges, hostelFilter, search]);
+
+  const targetCategory = useMemo(() => {
+    const sourceHostelId = assignStudent?.hostelId || reviewRcr?.currentHostelId;
+    if (!sourceHostelId) return undefined;
+    return hostels.find((h) => h.id === sourceHostelId)?.category;
+  }, [assignStudent, reviewRcr, hostels]);
+
   const availableRooms = useMemo(
     () =>
-      rooms.filter(
-        (r) =>
-          r.active !== false &&
-          r.status !== 'maintenance' &&
-          r.availableBeds > 0 &&
-          r.id !== assignStudent?.roomId &&
-          r.id !== reviewRcr?.currentRoomId
-      ),
-    [rooms, assignStudent, reviewRcr]
+      rooms.filter((r) => {
+        if (r.active === false || r.status === 'maintenance' || r.availableBeds <= 0) return false;
+        if (r.id === assignStudent?.roomId || r.id === reviewRcr?.currentRoomId) return false;
+        if (targetCategory) {
+          const roomHostel = hostels.find((h) => h.id === r.hostelId);
+          if (roomHostel && roomHostel.category !== targetCategory) return false;
+        }
+        return true;
+      }),
+    [rooms, hostels, assignStudent, reviewRcr, targetCategory]
   );
 
   const selectedHostelBuildings = useMemo(() => {
-    return hostels.find((h) => h.id === newHostelId)?.buildings ?? [];
+    return (hostels.find((h) => h.id === newHostelId)?.buildings ?? []).filter((b) => b.active);
   }, [hostels, newHostelId]);
 
   const handleCreateRoom = async (e: React.FormEvent) => {
@@ -192,10 +230,13 @@ export function AdminRoomsAllocationsPage() {
     }
   };
 
-  const handleDeactivateRoom = async (roomId: string, roomNumber: string) => {
+  const handleConfirmDeactivateRoom = async () => {
+    if (!deactivateTarget) return;
+    setDeactivating(true);
     try {
-      await roomService.deleteOrDeactivateRoom(roomId, 'deactivate');
-      showToast({ title: `Deactivated empty room ${roomNumber}`, variant: 'info' });
+      await roomService.deleteOrDeactivateRoom(deactivateTarget.id, 'deactivate');
+      showToast({ title: `Deactivated empty room ${deactivateTarget.roomNumber}`, variant: 'info' });
+      setDeactivateTarget(null);
       await refetch();
     } catch (err) {
       showToast({
@@ -203,6 +244,8 @@ export function AdminRoomsAllocationsPage() {
         description: err instanceof Error ? err.message : undefined,
         variant: 'error',
       });
+    } finally {
+      setDeactivating(false);
     }
   };
 
@@ -231,10 +274,13 @@ export function AdminRoomsAllocationsPage() {
     }
   };
 
-  const handleReleaseStudent = async (s: StudentRecord) => {
+  const handleConfirmReleaseStudent = async () => {
+    if (!releaseTarget) return;
+    setReleasing(true);
     try {
-      await roomService.releaseStudentAllocation(s.id, 'Released via Admin Allocation Console');
-      showToast({ title: `Released room allocation for ${s.fullName}`, variant: 'info' });
+      await roomService.releaseStudentAllocation(releaseTarget.id, 'Released via Admin Allocation Console');
+      showToast({ title: `Released room allocation for ${releaseTarget.fullName}`, variant: 'info' });
+      setReleaseTarget(null);
       await refetch();
     } catch (err) {
       showToast({
@@ -242,6 +288,8 @@ export function AdminRoomsAllocationsPage() {
         description: err instanceof Error ? err.message : undefined,
         variant: 'error',
       });
+    } finally {
+      setReleasing(false);
     }
   };
 
@@ -391,7 +439,11 @@ export function AdminRoomsAllocationsPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:w-[540px]">
+          <div
+            className={`grid grid-cols-1 gap-2 ${
+              tab === 'rooms' ? 'sm:grid-cols-3 lg:w-[540px]' : 'sm:grid-cols-2 lg:w-[420px]'
+            }`}
+          >
             <SearchInput
               placeholder="Search room, student, reg no..."
               value={search}
@@ -471,7 +523,7 @@ export function AdminRoomsAllocationsPage() {
                     size="sm"
                     variant="outline"
                     leftIcon={<Trash2 className="h-3.5 w-3.5 text-rose-600" />}
-                    onClick={() => handleDeactivateRoom(room.id, room.roomNumber)}
+                    onClick={() => setDeactivateTarget({ id: room.id, roomNumber: room.roomNumber })}
                   >
                     Deactivate
                   </Button>
@@ -517,7 +569,7 @@ export function AdminRoomsAllocationsPage() {
                           size="sm"
                           variant="outline"
                           leftIcon={<UserMinus className="h-3.5 w-3.5 text-rose-600" />}
-                          onClick={() => handleReleaseStudent(s)}
+                          onClick={() => setReleaseTarget(s)}
                         >
                           Release
                         </Button>
@@ -528,13 +580,22 @@ export function AdminRoomsAllocationsPage() {
                         leftIcon={<UserCheck className="h-3.5 w-3.5" />}
                         onClick={() => {
                           setAssignStudent(s);
-                          const firstAvail = rooms.find(
-                            (r) =>
-                              r.active !== false &&
-                              r.status !== 'maintenance' &&
-                              r.availableBeds > 0 &&
-                              r.id !== s.roomId
-                          );
+                          const studentCategory = hostels.find((h) => h.id === s.hostelId)?.category;
+                          const firstAvail = rooms.find((r) => {
+                            if (
+                              r.active === false ||
+                              r.status === 'maintenance' ||
+                              r.availableBeds <= 0 ||
+                              r.id === s.roomId
+                            ) {
+                              return false;
+                            }
+                            if (studentCategory) {
+                              const rh = hostels.find((h) => h.id === r.hostelId);
+                              if (rh && rh.category !== studentCategory) return false;
+                            }
+                            return true;
+                          });
                           setTargetRoomId(firstAvail?.id ?? '');
                           setAssignRemarks('');
                         }}
@@ -584,16 +645,16 @@ export function AdminRoomsAllocationsPage() {
 
       {tab === 'changes' && (
         <div className="space-y-4">
-          {roomChanges.length === 0 ? (
+          {filteredRoomChanges.length === 0 ? (
             <Card>
               <EmptyState
                 icon={<ArrowLeftRight className="h-6 w-6" />}
                 title="No Room-Change Requests"
-                description="No campus room-change requests logged yet."
+                description="No campus room-change requests match your current filter."
               />
             </Card>
           ) : (
-            roomChanges.map((req) => {
+            filteredRoomChanges.map((req) => {
               const actionable = req.status === 'pending' || req.status === 'under_review';
               return (
                 <Card key={req.id} className="space-y-3">
@@ -634,19 +695,28 @@ export function AdminRoomsAllocationsPage() {
                         onClick={() => {
                           setReviewRcr(req);
                           setReviewDecision('approve');
+                          const sourceCategory = hostels.find(
+                            (h) => h.id === req.currentHostelId
+                          )?.category;
+                          const isCompatibleRoom = (r: (typeof rooms)[number]) => {
+                            if (
+                              r.active === false ||
+                              r.status === 'maintenance' ||
+                              r.availableBeds <= 0 ||
+                              r.id === req.currentRoomId
+                            ) {
+                              return false;
+                            }
+                            if (sourceCategory) {
+                              const rh = hostels.find((h) => h.id === r.hostelId);
+                              if (rh && rh.category !== sourceCategory) return false;
+                            }
+                            return true;
+                          };
                           const match = rooms.find(
-                            (r) =>
-                              r.id === req.preferredRoomId &&
-                              r.availableBeds > 0 &&
-                              r.status !== 'maintenance'
+                            (r) => r.id === req.preferredRoomId && isCompatibleRoom(r)
                           );
-                          const firstAvail = rooms.find(
-                            (r) =>
-                              r.active !== false &&
-                              r.status !== 'maintenance' &&
-                              r.availableBeds > 0 &&
-                              r.id !== req.currentRoomId
-                          );
+                          const firstAvail = rooms.find(isCompatibleRoom);
                           setRcrTargetRoomId(match?.id ?? firstAvail?.id ?? '');
                           setRcrNote('');
                         }}
@@ -681,28 +751,39 @@ export function AdminRoomsAllocationsPage() {
         <form id="admin-create-room" onSubmit={handleCreateRoom} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Hostel *</label>
+              <label htmlFor="admin-room-hostel" className="block text-xs font-semibold text-slate-700 mb-1">
+                Hostel *
+              </label>
               <Select
+                id="admin-room-hostel"
                 value={newHostelId}
                 onChange={(e) => {
                   const hId = e.target.value;
                   setNewHostelId(hId);
-                  setNewBuildingId(hostels.find((h) => h.id === hId)?.buildings[0]?.id ?? '');
+                  setNewBuildingId(
+                    hostels.find((h) => h.id === hId)?.buildings.find((b) => b.active)?.id ?? ''
+                  );
                 }}
                 options={hostels.map((h) => ({ value: h.id, label: h.name }))}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Wing / Block *</label>
+              <label htmlFor="admin-room-building" className="block text-xs font-semibold text-slate-700 mb-1">
+                Wing / Block *
+              </label>
               <Select
+                id="admin-room-building"
                 value={newBuildingId || selectedHostelBuildings[0]?.id || ''}
                 onChange={(e) => setNewBuildingId(e.target.value)}
                 options={selectedHostelBuildings.map((b) => ({ value: b.id, label: b.name }))}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Room Number *</label>
+              <label htmlFor="admin-room-number" className="block text-xs font-semibold text-slate-700 mb-1">
+                Room Number *
+              </label>
               <Input
+                id="admin-room-number"
                 required
                 placeholder="e.g., A-301"
                 value={newRoomNum}
@@ -710,8 +791,11 @@ export function AdminRoomsAllocationsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Floor *</label>
+              <label htmlFor="admin-room-floor" className="block text-xs font-semibold text-slate-700 mb-1">
+                Floor *
+              </label>
               <Input
+                id="admin-room-floor"
                 type="number"
                 min={1}
                 max={20}
@@ -721,16 +805,22 @@ export function AdminRoomsAllocationsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Room Type *</label>
+              <label htmlFor="admin-room-type" className="block text-xs font-semibold text-slate-700 mb-1">
+                Room Type *
+              </label>
               <Select
+                id="admin-room-type"
                 value={newType}
                 onChange={(e) => setNewType(e.target.value as RoomType)}
                 options={ROOM_TYPES}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Capacity *</label>
+              <label htmlFor="admin-room-capacity" className="block text-xs font-semibold text-slate-700 mb-1">
+                Capacity *
+              </label>
               <Input
+                id="admin-room-capacity"
                 type="number"
                 min={1}
                 max={6}
@@ -758,7 +848,7 @@ export function AdminRoomsAllocationsPage() {
               type="submit"
               form="admin-assign-form"
               isLoading={savingAssign}
-              disabled={availableRooms.length === 0}
+              disabled={availableRooms.length === 0 || !targetRoomId}
             >
               Confirm Allocation
             </Button>
@@ -767,21 +857,31 @@ export function AdminRoomsAllocationsPage() {
       >
         <form id="admin-assign-form" onSubmit={handleAssignSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor="admin-assign-room" className="block text-xs font-semibold text-slate-700 mb-1">
               Target Room (Available Capacity Verified)
             </label>
-            <Select
-              value={targetRoomId}
-              onChange={(e) => setTargetRoomId(e.target.value)}
-              options={availableRooms.map((r) => ({
-                value: r.id,
-                label: `${r.hostelCode} • Room ${r.roomNumber} (${r.type}) — ${r.availableBeds} bed(s) free`,
-              }))}
-            />
+            {availableRooms.length === 0 ? (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                No compatible rooms with available beds are currently open for transfer.
+              </p>
+            ) : (
+              <Select
+                id="admin-assign-room"
+                value={targetRoomId}
+                onChange={(e) => setTargetRoomId(e.target.value)}
+                options={availableRooms.map((r) => ({
+                  value: r.id,
+                  label: `${r.hostelCode} • Room ${r.roomNumber} (${r.type}) — ${r.availableBeds} bed(s) free`,
+                }))}
+              />
+            )}
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Remarks (Optional)</label>
+            <label htmlFor="admin-assign-remarks" className="block text-xs font-semibold text-slate-700 mb-1">
+              Remarks (Optional)
+            </label>
             <Input
+              id="admin-assign-remarks"
               placeholder="e.g., Administrative transfer"
               value={assignRemarks}
               onChange={(e) => setAssignRemarks(e.target.value)}
@@ -805,6 +905,7 @@ export function AdminRoomsAllocationsPage() {
               form="admin-rcr-form"
               variant={reviewDecision === 'reject' ? 'danger' : 'primary'}
               isLoading={savingRcr}
+              disabled={reviewDecision === 'approve' && (availableRooms.length === 0 || !rcrTargetRoomId)}
             >
               Confirm Decision
             </Button>
@@ -814,22 +915,32 @@ export function AdminRoomsAllocationsPage() {
         <form id="admin-rcr-form" onSubmit={handleReviewRcrSubmit} className="space-y-4">
           {reviewDecision === 'approve' && (
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Destination Room</label>
-              <Select
-                value={rcrTargetRoomId}
-                onChange={(e) => setRcrTargetRoomId(e.target.value)}
-                options={availableRooms.map((r) => ({
-                  value: r.id,
-                  label: `${r.hostelCode} • Room ${r.roomNumber} (${r.type}) — ${r.availableBeds} bed(s) free`,
-                }))}
-              />
+              <label htmlFor="admin-rcr-room" className="block text-xs font-semibold text-slate-700 mb-1">
+                Destination Room
+              </label>
+              {availableRooms.length === 0 ? (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                  No compatible rooms with available beds are currently open for transfer.
+                </p>
+              ) : (
+                <Select
+                  id="admin-rcr-room"
+                  value={rcrTargetRoomId}
+                  onChange={(e) => setRcrTargetRoomId(e.target.value)}
+                  options={availableRooms.map((r) => ({
+                    value: r.id,
+                    label: `${r.hostelCode} • Room ${r.roomNumber} (${r.type}) — ${r.availableBeds} bed(s) free`,
+                  }))}
+                />
+              )}
             </div>
           )}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor="admin-rcr-note" className="block text-xs font-semibold text-slate-700 mb-1">
               {reviewDecision === 'reject' ? 'Rejection Reason *' : 'Review Notes (Optional)'}
             </label>
             <textarea
+              id="admin-rcr-note"
               rows={3}
               required={reviewDecision === 'reject'}
               minLength={reviewDecision === 'reject' ? 5 : 0}
@@ -840,6 +951,28 @@ export function AdminRoomsAllocationsPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deactivateTarget)}
+        title={`Deactivate Room ${deactivateTarget?.roomNumber ?? ''}?`}
+        message="Deactivated rooms are excluded from active capacity and cannot accept student allocations."
+        confirmLabel="Deactivate Room"
+        variant="danger"
+        isLoading={deactivating}
+        onClose={() => setDeactivateTarget(null)}
+        onConfirm={handleConfirmDeactivateRoom}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(releaseTarget)}
+        title={`Release Room Allocation for ${releaseTarget?.fullName ?? ''}?`}
+        message="This will remove the student from their current bed and mark them as unassigned."
+        confirmLabel="Release Allocation"
+        variant="danger"
+        isLoading={releasing}
+        onClose={() => setReleaseTarget(null)}
+        onConfirm={handleConfirmReleaseStudent}
+      />
     </div>
   );
 }

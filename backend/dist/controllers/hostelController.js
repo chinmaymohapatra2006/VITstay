@@ -2,6 +2,7 @@ import { getHostelByIdForUser, getOccupancySummaryForUser, getStudentByIdForUser
 import { toggleUserStatusForAdmin } from '../services/leaveAnnouncementService.js';
 import { UnauthorizedError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
+import { ensurePlainObject, requireEnumValue } from '../utils/validation.js';
 export function getHostels(req, res, next) {
     try {
         if (!req.user)
@@ -85,7 +86,8 @@ export function patchUserStatus(req, res, next) {
     try {
         if (!req.user)
             throw new UnauthorizedError();
-        const status = req.body?.status === 'inactive' ? 'inactive' : 'active';
+        const body = ensurePlainObject(req.body);
+        const status = requireEnumValue(body.status, ['active', 'inactive'], 'Status');
         const user = toggleUserStatusForAdmin(req.user, String(req.params.id), status);
         sendSuccess(res, { user }, `User account status updated to ${status}`);
     }

@@ -141,7 +141,7 @@ export function LeaveApprovalsPanel({
       <Card padding="sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-wrap gap-1.5">
-            {['all', 'pending', 'approved', 'rejected', 'cancelled'].map((key) => (
+            {['all', 'pending', 'approved', 'rejected', 'cancelled', 'completed'].map((key) => (
               <button
                 key={key}
                 type="button"

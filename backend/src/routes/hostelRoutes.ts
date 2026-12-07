@@ -14,15 +14,13 @@ import { authorizeRoles } from '../middleware/rbacMiddleware.js';
 
 const router = Router();
 
-router.use(authenticate);
-
-router.get('/hostels', authorizeRoles('student', 'warden', 'admin'), getHostels);
-router.get('/hostels/:id', authorizeRoles('student', 'warden', 'admin'), getHostelById);
-router.get('/rooms', authorizeRoles('student', 'warden', 'admin'), getRooms);
-router.get('/students', authorizeRoles('student', 'warden', 'admin'), getStudents);
-router.get('/students/:id', authorizeRoles('student', 'warden', 'admin'), getStudentById);
-router.get('/occupancy', authorizeRoles('student', 'warden', 'admin'), getOccupancySummary);
-router.get('/users', authorizeRoles('admin'), getUsers);
-router.patch('/users/:id/status', authorizeRoles('admin'), patchUserStatus);
+router.get('/hostels', authenticate, authorizeRoles('student', 'warden', 'admin'), getHostels);
+router.get('/hostels/:id', authenticate, authorizeRoles('student', 'warden', 'admin'), getHostelById);
+router.get('/rooms', authenticate, authorizeRoles('student', 'warden', 'admin'), getRooms);
+router.get('/students', authenticate, authorizeRoles('student', 'warden', 'admin'), getStudents);
+router.get('/students/:id', authenticate, authorizeRoles('student', 'warden', 'admin'), getStudentById);
+router.get('/occupancy', authenticate, authorizeRoles('student', 'warden', 'admin'), getOccupancySummary);
+router.get('/users', authenticate, authorizeRoles('admin'), getUsers);
+router.patch('/users/:id/status', authenticate, authorizeRoles('admin'), patchUserStatus);
 
 export default router;

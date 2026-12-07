@@ -8,43 +8,15 @@ import {
   togglePinAnnouncement,
 } from '../services/leaveAnnouncementService.js';
 import {
-  getComplaintByIdForUser,
-  getMessOverview,
   listAnnouncementsForUser,
-  listComplaintsForUser,
   listLeaveRequestsForUser,
   listNotificationsForUser,
-  listVisitorsForUser,
   markAllNotificationsAsRead,
   markNotificationAsRead,
 } from '../services/serviceDataService.js';
 import { AuthenticatedRequest } from '../types/index.js';
 import { UnauthorizedError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
-
-export function getComplaints(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-  try {
-    if (!req.user) throw new UnauthorizedError();
-    const complaints = listComplaintsForUser(req.user);
-    sendSuccess(res, { complaints }, 'Maintenance complaints retrieved');
-  } catch (err) {
-    next(err);
-  }
-}
-
-export function getComplaintById(
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction
-): void {
-  try {
-    if (!req.user) throw new UnauthorizedError();
-    const complaint = getComplaintByIdForUser(req.user, String(req.params.id));
-    sendSuccess(res, { complaint }, 'Complaint details retrieved');
-  } catch (err) {
-    next(err);
-  }
-}
 
 export function getLeaveRequests(
   req: AuthenticatedRequest,
@@ -55,26 +27,6 @@ export function getLeaveRequests(
     if (!req.user) throw new UnauthorizedError();
     const leaveRequests = listLeaveRequestsForUser(req.user);
     sendSuccess(res, { leaveRequests }, 'Leave and outpass requests retrieved');
-  } catch (err) {
-    next(err);
-  }
-}
-
-export function getVisitors(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-  try {
-    if (!req.user) throw new UnauthorizedError();
-    const visitors = listVisitorsForUser(req.user);
-    sendSuccess(res, { visitors }, 'Visitor requests retrieved');
-  } catch (err) {
-    next(err);
-  }
-}
-
-export function getMessMenu(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-  try {
-    if (!req.user) throw new UnauthorizedError();
-    const mess = getMessOverview(req.user);
-    sendSuccess(res, mess, 'Mess menu retrieved');
   } catch (err) {
     next(err);
   }
@@ -174,10 +126,7 @@ export function patchReviewLeaveRequest(
 ): void {
   try {
     if (!req.user) throw new UnauthorizedError();
-    const leaveRequest = reviewLeaveRequest(req.user, String(req.params.id), {
-      decision: req.body?.decision,
-      remarks: req.body?.remarks,
-    });
+    const leaveRequest = reviewLeaveRequest(req.user, String(req.params.id), req.body);
     sendSuccess(res, { leaveRequest }, 'Leave/outpass request updated');
   } catch (err) {
     next(err);

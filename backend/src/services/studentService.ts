@@ -9,6 +9,7 @@ import {
   UnifiedStudentRequest,
 } from '../types/index.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../utils/errors.js';
+import { requireValidPhone } from '../utils/validation.js';
 
 const PROTECTED_PROFILE_FIELDS = [
   'role',
@@ -101,13 +102,12 @@ export function updateStudentProfile(
 
   const { phone, guardianName, guardianPhone } = rawPayload;
 
+  let cleanPhone: string | undefined;
+  let cleanGuardianName: string | undefined;
+  let cleanGuardianPhone: string | undefined;
+
   if (phone !== undefined) {
-    if (typeof phone !== 'string' || phone.trim().length < 8 || phone.trim().length > 20) {
-      throw new ValidationError('Phone number must be between 8 and 20 characters');
-    }
-    if (!/^[+\d\s()-]+$/.test(phone.trim())) {
-      throw new ValidationError('Phone number contains invalid characters');
-    }
+    cleanPhone = requireValidPhone(phone, 'Phone number');
   }
 
   if (guardianName !== undefined) {
@@ -118,27 +118,18 @@ export function updateStudentProfile(
     ) {
       throw new ValidationError('Emergency contact name must be between 2 and 80 characters');
     }
+    cleanGuardianName = guardianName.trim();
   }
 
   if (guardianPhone !== undefined) {
-    if (
-      typeof guardianPhone !== 'string' ||
-      guardianPhone.trim().length < 8 ||
-      guardianPhone.trim().length > 20
-    ) {
-      throw new ValidationError('Emergency contact phone must be between 8 and 20 characters');
-    }
-    if (!/^[+\d\s()-]+$/.test(guardianPhone.trim())) {
-      throw new ValidationError('Emergency contact phone contains invalid characters');
-    }
+    cleanGuardianPhone = requireValidPhone(guardianPhone, 'Emergency contact phone');
   }
 
   if (phone === undefined && guardianName === undefined && guardianPhone === undefined) {
     throw new ValidationError('Provide at least one editable profile field to update');
   }
 
-  if (typeof phone === 'string') {
-    const cleanPhone = phone.trim();
+  if (cleanPhone !== undefined) {
     student.phone = cleanPhone;
     const userRecord = store.users.find((u) => u.id === user.id);
     if (userRecord) {
@@ -146,12 +137,12 @@ export function updateStudentProfile(
     }
   }
 
-  if (typeof guardianName === 'string') {
-    student.guardianName = guardianName.trim();
+  if (cleanGuardianName !== undefined) {
+    student.guardianName = cleanGuardianName;
   }
 
-  if (typeof guardianPhone === 'string') {
-    student.guardianPhone = guardianPhone.trim();
+  if (cleanGuardianPhone !== undefined) {
+    student.guardianPhone = cleanGuardianPhone;
   }
 
   const updatedUserRecord = store.users.find((u) => u.id === user.id);

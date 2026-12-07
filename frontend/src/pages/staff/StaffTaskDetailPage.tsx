@@ -137,7 +137,14 @@ export function StaffTaskDetailPage() {
 
   const handleAddProgress = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (progressNote.trim().length < 4) return;
+    if (progressNote.trim().length < 4) {
+      showToast({
+        title: 'Progress note is too short',
+        description: 'Please enter at least 4 characters before saving.',
+        variant: 'error',
+      });
+      return;
+    }
     setSavingNote(true);
     try {
       await staffService.addProgressNote(task.id, progressNote.trim(), visibleToStudent);
@@ -560,20 +567,22 @@ export function StaffTaskDetailPage() {
       >
         <form id="staff-hold-form" onSubmit={handleHoldSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor="staff-hold-reason" className="block text-xs font-semibold text-slate-700 mb-1">
               Hold Reason *
             </label>
             <Select
+              id="staff-hold-reason"
               value={holdReason}
               onChange={(e) => setHoldReason(e.target.value)}
               options={HOLD_REASONS}
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor="staff-hold-details" className="block text-xs font-semibold text-slate-700 mb-1">
               Additional Details (Optional)
             </label>
             <textarea
+              id="staff-hold-details"
               rows={3}
               value={holdDetails}
               onChange={(e) => setHoldDetails(e.target.value)}
@@ -582,10 +591,11 @@ export function StaffTaskDetailPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor="staff-hold-resume" className="block text-xs font-semibold text-slate-700 mb-1">
               Expected Resume Date (Optional)
             </label>
             <Input
+              id="staff-hold-resume"
               type="date"
               value={holdResumeDate}
               onChange={(e) => setHoldResumeDate(e.target.value)}
@@ -614,10 +624,11 @@ export function StaffTaskDetailPage() {
       >
         <form id="staff-resolution-form" onSubmit={handleResolutionSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor="staff-res-summary" className="block text-xs font-semibold text-slate-700 mb-1">
               Resolution Summary *
             </label>
             <Input
+              id="staff-res-summary"
               required
               minLength={5}
               placeholder="e.g., Replaced damaged tap washer and verified zero leakage"
@@ -626,10 +637,11 @@ export function StaffTaskDetailPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor="staff-res-work" className="block text-xs font-semibold text-slate-700 mb-1">
               Work Performed *
             </label>
             <textarea
+              id="staff-res-work"
               rows={3}
               required
               minLength={5}
@@ -641,20 +653,22 @@ export function StaffTaskDetailPage() {
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="staff-res-materials" className="block text-xs font-semibold text-slate-700 mb-1">
                 Materials / Parts Used (Optional)
               </label>
               <Input
+                id="staff-res-materials"
                 placeholder="e.g., 1x 16A socket, 2x screws"
                 value={resMaterials}
                 onChange={(e) => setResMaterials(e.target.value)}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="staff-res-remarks" className="block text-xs font-semibold text-slate-700 mb-1">
                 Follow-up Remarks (Optional)
               </label>
               <Input
+                id="staff-res-remarks"
                 placeholder="e.g., Tested under full load"
                 value={resRemarks}
                 onChange={(e) => setResRemarks(e.target.value)}

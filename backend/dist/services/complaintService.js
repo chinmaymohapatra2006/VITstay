@@ -1,7 +1,17 @@
 import crypto from 'node:crypto';
 import { ACTIVE_COMPLAINT_STATUSES, COMPLAINT_CATEGORIES, DEMO_SLA_HOURS, VALID_STATUS_TRANSITIONS, calculateDueAt, computeIsOverdue, isValidCategory, isValidPriority, isValidStatus, } from '../config/complaints.js';
 import { store } from '../data/store.js';
-import { ForbiddenError, NotFoundError, ValidationError } from '../utils/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../utils/errors.js';
+import { ensurePlainObject } from '../utils/validation.js';
+export function syncStaffAvailability(staffId) {
+    if (!staffId)
+        return;
+    const staff = store.staff.find((s) => s.id === staffId);
+    if (!staff || staff.availability === 'off_duty')
+        return;
+    const hasInProgress = store.complaints.some((c) => c.assignedStaffId === staff.id && c.status === 'in_progress');
+    staff.availability = hasInProgress ? 'busy' : 'available';
+}
 const PRIORITY_WEIGHT = {
     low: 1,
     medium: 2,
@@ -158,13 +168,17 @@ function nextTicketCode() {
     }
     return `TKT-${maxNum + 1}`;
 }
-export function createComplaint(user, rawPayload) {
+export function createComplaint(user, rawBody) {
     if (user.role !== 'student' || !user.studentId) {
         throw new ForbiddenError('Only authenticated students can submit complaints');
     }
+    const rawPayload = ensurePlainObject(rawBody);
     const student = store.students.find((s) => s.id === user.studentId);
     if (!student)
         throw new NotFoundError('Student profile not found');
+    if (!student.hostelId || !student.roomId) {
+        throw new ValidationError('Active hostel/room allocation is required before submitting a complaint');
+    }
     const hostel = store.hostels.find((h) => h.id === student.hostelId);
     const room = store.rooms.find((r) => r.id === student.roomId);
     if (!hostel || !room)
@@ -256,7 +270,11 @@ export function getStudentComplaintStats(user) {
     return {
         total: mine.length,
         open: mine.filter((c) => ACTIVE_COMPLAINT_STATUSES.includes(c.status)).length,
-        inProgress: mine.filter((c) => c.status === 'assigned' || c.status === 'in_progress' || c.status === 'on_hold').length,
+        inProgress: mine.filter((c) => c.status === 'assigned' ||
+            c.status === 'acknowledged' ||
+            c.status === 'in_progress' ||
+            c.status === 'on_hold' ||
+            c.status === 'resolution_submitted').length,
         resolved: mine.filter((c) => c.status === 'resolved' || c.status === 'closed').length,
         pendingReview: mine.filter((c) => c.status === 'submitted' || c.status === 'under_review')
             .length,
@@ -317,7 +335,14 @@ export function reopenComplaintByStudent(user, complaintId, rawReason) {
     complaint.status = 'in_progress';
     complaint.reopenedCount += 1;
     complaint.lastReopenReason = reason;
+    complaint.completedAt = undefined;
+    complaint.resolutionNotes = undefined;
+    complaint.resolutionDetails = undefined;
+    complaint.resolutionSubmittedAt = undefined;
+    complaint.resolutionSubmittedBy = undefined;
+    complaint.wardenReviewRemarks = undefined;
     complaint.updatedAt = nowIso;
+    syncStaffAvailability(complaint.assignedStaffId);
     complaint.statusHistory.push({
         id: `sh-${crypto.randomUUID().slice(0, 8)}`,
         status: 'in_progress',
@@ -390,9 +415,12 @@ export function getWardenComplaintStats(user) {
         total: scoped.length,
         submitted: scoped.filter((c) => c.status === 'submitted').length,
         underReview: scoped.filter((c) => c.status === 'under_review').length,
+        assigned: scoped.filter((c) => c.status === 'assigned').length,
+        acknowledged: scoped.filter((c) => c.status === 'acknowledged').length,
         unassigned: scoped.filter((c) => !c.assignedStaffId && ACTIVE_COMPLAINT_STATUSES.includes(c.status)).length,
         inProgress: scoped.filter((c) => c.status === 'in_progress').length,
         onHold: scoped.filter((c) => c.status === 'on_hold').length,
+        resolutionSubmitted: scoped.filter((c) => c.status === 'resolution_submitted').length,
         resolved: scoped.filter((c) => c.status === 'resolved' || c.status === 'closed').length,
         overdue: scoped.filter((c) => Boolean(c.isOverdue)).length,
         urgent: scoped.filter((c) => c.priority === 'urgent' && ACTIVE_COMPLAINT_STATUSES.includes(c.status)).length,
@@ -460,8 +488,13 @@ export function getAdminComplaintAnalytics(user) {
         { status: 'Submitted', count: all.filter((c) => c.status === 'submitted').length },
         { status: 'Under Review', count: all.filter((c) => c.status === 'under_review').length },
         { status: 'Assigned', count: all.filter((c) => c.status === 'assigned').length },
+        { status: 'Acknowledged', count: all.filter((c) => c.status === 'acknowledged').length },
         { status: 'In Progress', count: all.filter((c) => c.status === 'in_progress').length },
         { status: 'On Hold', count: all.filter((c) => c.status === 'on_hold').length },
+        {
+            status: 'Resolution Submitted',
+            count: all.filter((c) => c.status === 'resolution_submitted').length,
+        },
         { status: 'Resolved', count: all.filter((c) => c.status === 'resolved').length },
         { status: 'Closed', count: all.filter((c) => c.status === 'closed').length },
         { status: 'Rejected', count: all.filter((c) => c.status === 'rejected').length },
@@ -498,14 +531,29 @@ export function assignStaffToComplaint(user, complaintId, rawStaffId, rawRemarks
     }
     const remarks = typeof rawRemarks === 'string' && rawRemarks.trim() ? rawRemarks.trim().slice(0, 300) : undefined;
     const nowIso = new Date().toISOString();
-    const isReassign = Boolean(complaint.assignedStaffId);
+    const prevStaffId = complaint.assignedStaffId;
+    const isReassign = Boolean(prevStaffId);
     complaint.assignedStaffId = staff.id;
     complaint.assignedStaffName = staff.fullName;
     complaint.assignedStaffTrade = staff.specialty;
-    if (complaint.status === 'submitted' || complaint.status === 'under_review') {
+    if (complaint.status === 'submitted' ||
+        complaint.status === 'under_review' ||
+        (isReassign && prevStaffId !== staff.id)) {
         complaint.status = 'assigned';
+        complaint.acknowledgedAt = undefined;
+        complaint.acknowledgedBy = undefined;
+        complaint.startedAt = undefined;
+        complaint.startedBy = undefined;
+        complaint.holdReason = undefined;
+        complaint.holdDetails = undefined;
+        complaint.holdExpectedResumeDate = undefined;
+        complaint.holdTimestamp = undefined;
+        complaint.resolutionSubmittedAt = undefined;
+        complaint.resolutionSubmittedBy = undefined;
     }
     complaint.updatedAt = nowIso;
+    syncStaffAvailability(prevStaffId);
+    syncStaffAvailability(staff.id);
     complaint.assignmentHistory.push({
         id: `asg-${crypto.randomUUID().slice(0, 8)}`,
         staffId: staff.id,
@@ -561,10 +609,25 @@ export function unassignStaffFromComplaint(user, complaintId, rawRemarks) {
     complaint.assignedStaffId = undefined;
     complaint.assignedStaffName = undefined;
     complaint.assignedStaffTrade = undefined;
-    if (complaint.status === 'assigned') {
+    if (complaint.status === 'assigned' ||
+        complaint.status === 'acknowledged' ||
+        complaint.status === 'in_progress' ||
+        complaint.status === 'on_hold' ||
+        complaint.status === 'resolution_submitted') {
         complaint.status = 'under_review';
+        complaint.acknowledgedAt = undefined;
+        complaint.acknowledgedBy = undefined;
+        complaint.startedAt = undefined;
+        complaint.startedBy = undefined;
+        complaint.holdReason = undefined;
+        complaint.holdDetails = undefined;
+        complaint.holdExpectedResumeDate = undefined;
+        complaint.holdTimestamp = undefined;
+        complaint.resolutionSubmittedAt = undefined;
+        complaint.resolutionSubmittedBy = undefined;
     }
     complaint.updatedAt = nowIso;
+    syncStaffAvailability(prevStaffId);
     complaint.statusHistory.push({
         id: `sh-${crypto.randomUUID().slice(0, 8)}`,
         status: complaint.status,
@@ -584,6 +647,9 @@ export function updateComplaintPriority(user, complaintId, rawPriority) {
     if (!complaint)
         throw new NotFoundError('Complaint not found');
     assertComplaintAccess(user, complaint);
+    if (complaint.status === 'closed' || complaint.status === 'rejected') {
+        throw new ValidationError('Cannot change priority of a closed or rejected complaint');
+    }
     if (!isValidPriority(rawPriority)) {
         throw new ValidationError('Invalid priority value');
     }
@@ -638,11 +704,32 @@ export function updateComplaintStatus(user, complaintId, rawStatus, rawReason) {
     if (rawStatus === 'resolved') {
         throw new ValidationError('Please use the resolution workflow with a resolution summary');
     }
+    if (rawStatus === 'assigned' && !complaint.assignedStaffId) {
+        throw new ValidationError('Assign a maintenance technician before moving status to Assigned');
+    }
+    if (rawStatus === 'resolution_submitted' && !complaint.resolutionDetails?.summary) {
+        throw new ValidationError('Resolution details must be submitted before setting status to Resolution Submitted');
+    }
     const nowIso = new Date().toISOString();
     const prevStatus = complaint.status;
     complaint.status = rawStatus;
     if (rawStatus === 'rejected') {
         complaint.rejectionReason = reason;
+    }
+    if (rawStatus === 'on_hold') {
+        complaint.holdReason = reason;
+        complaint.holdTimestamp = nowIso;
+    }
+    else if (prevStatus === 'on_hold') {
+        complaint.holdReason = undefined;
+        complaint.holdDetails = undefined;
+        complaint.holdExpectedResumeDate = undefined;
+        complaint.holdTimestamp = undefined;
+    }
+    if (rawStatus === 'closed') {
+        complaint.completedAt = complaint.completedAt ?? nowIso;
+        complaint.resolutionNotes =
+            complaint.resolutionNotes ?? complaint.resolutionDetails?.summary ?? 'Closed by warden/admin.';
     }
     if (prevStatus === 'resolution_submitted' && rawStatus === 'in_progress') {
         complaint.wardenReviewRemarks = reason || 'Additional work requested by Warden/Admin.';
@@ -651,8 +738,15 @@ export function updateComplaintStatus(user, complaintId, rawStatus, rawReason) {
     if (isReopen) {
         complaint.reopenedCount += 1;
         complaint.lastReopenReason = reason;
+        complaint.completedAt = undefined;
+        complaint.resolutionNotes = undefined;
+        complaint.resolutionDetails = undefined;
+        complaint.resolutionSubmittedAt = undefined;
+        complaint.resolutionSubmittedBy = undefined;
+        complaint.wardenReviewRemarks = undefined;
     }
     complaint.updatedAt = nowIso;
+    syncStaffAvailability(complaint.assignedStaffId);
     complaint.statusHistory.push({
         id: `sh-${crypto.randomUUID().slice(0, 8)}`,
         status: rawStatus,
@@ -718,6 +812,7 @@ export function resolveComplaint(user, complaintId, rawPayload) {
         resolvedAt: nowIso,
     };
     complaint.updatedAt = nowIso;
+    syncStaffAvailability(complaint.assignedStaffId);
     complaint.statusHistory.push({
         id: `sh-${crypto.randomUUID().slice(0, 8)}`,
         status: 'resolved',
@@ -747,6 +842,9 @@ export function escalateComplaint(user, complaintId, rawReason) {
     assertComplaintAccess(user, complaint);
     if (!ACTIVE_COMPLAINT_STATUSES.includes(complaint.status)) {
         throw new ValidationError('Only active complaints can be escalated');
+    }
+    if (complaint.escalated) {
+        throw new ConflictError(`Complaint ${complaint.ticketCode} has already been escalated`);
     }
     const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
     if (reason.length < 5 || reason.length > 300) {
@@ -784,6 +882,9 @@ export function addInternalNote(user, complaintId, rawNote) {
     if (!complaint)
         throw new NotFoundError('Complaint not found');
     assertComplaintAccess(user, complaint);
+    if (complaint.status === 'closed' || complaint.status === 'rejected') {
+        throw new ValidationError('Cannot add internal notes to a closed or rejected complaint');
+    }
     const note = typeof rawNote === 'string' ? rawNote.trim() : '';
     if (note.length < 3 || note.length > 500) {
         throw new ValidationError('Internal note must be between 3 and 500 characters');
@@ -807,6 +908,9 @@ export function addStudentVisibleUpdate(user, complaintId, rawMessage) {
     if (!complaint)
         throw new NotFoundError('Complaint not found');
     assertComplaintAccess(user, complaint);
+    if (complaint.status === 'closed' || complaint.status === 'rejected') {
+        throw new ValidationError('Cannot post updates to a closed or rejected complaint');
+    }
     const message = typeof rawMessage === 'string' ? rawMessage.trim() : '';
     if (message.length < 3 || message.length > 500) {
         throw new ValidationError('Update message must be between 3 and 500 characters');

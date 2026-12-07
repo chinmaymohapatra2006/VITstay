@@ -12,6 +12,7 @@ import { toggleUserStatusForAdmin } from '../services/leaveAnnouncementService.j
 import { AuthenticatedRequest } from '../types/index.js';
 import { UnauthorizedError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
+import { ensurePlainObject, requireEnumValue } from '../utils/validation.js';
 
 export function getHostels(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
   try {
@@ -100,7 +101,8 @@ export function patchUserStatus(
 ): void {
   try {
     if (!req.user) throw new UnauthorizedError();
-    const status = req.body?.status === 'inactive' ? 'inactive' : 'active';
+    const body = ensurePlainObject(req.body);
+    const status = requireEnumValue(body.status, ['active', 'inactive'] as const, 'Status');
     const user = toggleUserStatusForAdmin(req.user, String(req.params.id), status);
     sendSuccess(res, { user }, `User account status updated to ${status}`);
   } catch (err) {

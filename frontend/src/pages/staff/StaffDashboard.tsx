@@ -165,10 +165,11 @@ export function StaffDashboard() {
           ) : (
             <div className="space-y-3">
               {todaysTasks.map((task) => (
-                <div
+                <button
                   key={task.id}
+                  type="button"
                   onClick={() => navigate(`/staff/tasks/${task.id}`)}
-                  className="flex cursor-pointer flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 transition-colors hover:border-indigo-300 hover:bg-indigo-50/30 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex w-full text-left cursor-pointer flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 transition-colors hover:border-indigo-300 hover:bg-indigo-50/30 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -185,14 +186,11 @@ export function StaffDashboard() {
                       {formatDate(task.dueAt)}
                     </p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
-                  >
-                    Open
-                  </Button>
-                </div>
+                  <span className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm">
+                    <span>Open</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </button>
               ))}
             </div>
           )}
@@ -286,10 +284,11 @@ export function StaffDashboard() {
           ) : (
             <div className="space-y-2.5">
               {recentAssignments.map((task) => (
-                <div
+                <button
                   key={task.id}
+                  type="button"
                   onClick={() => navigate(`/staff/tasks/${task.id}`)}
-                  className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs hover:bg-slate-50"
+                  className="flex w-full text-left cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs hover:bg-slate-50"
                 >
                   <div className="min-w-0">
                     <p className="font-semibold text-slate-900 truncate">
@@ -301,7 +300,7 @@ export function StaffDashboard() {
                     </p>
                   </div>
                   <StatusBadge status={task.status} />
-                </div>
+                </button>
               ))}
             </div>
           )}

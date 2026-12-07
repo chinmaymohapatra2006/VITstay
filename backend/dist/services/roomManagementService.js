@@ -3,6 +3,7 @@ import { canAccessHostel } from '../config/rbac.js';
 import { store } from '../data/store.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, } from '../utils/errors.js';
 import { getStudentUserId, notifyAdmins, notifyHostelWardens, pushNotificationOnce, recordActivityLog, } from '../utils/notifications.js';
+import { ensurePlainObject, optionalTrimmedString, requireEnumValue, requireFiniteInteger, requireNonEmptyString, } from '../utils/validation.js';
 const BED_LABELS = ['Bed A', 'Bed B', 'Bed C', 'Bed D', 'Bed E', 'Bed F'];
 const ROOM_TYPES = ['Single AC', 'Twin AC', 'Twin Non-AC', 'Triple Non-AC'];
 export function syncRoomMetrics(room) {
@@ -65,15 +66,18 @@ function chooseBedNumber(room, requestedBed) {
     const takenBeds = new Set(store.students
         .filter((s) => s.roomId === room.id && room.occupantStudentIds.includes(s.id))
         .map((s) => s.bedNumber.trim()));
+    const allowedBeds = Array.from({ length: room.capacity }, (_, i) => BED_LABELS[i] ?? `Bed ${i + 1}`);
     if (requestedBed && requestedBed.trim().length > 0) {
         const trimmed = requestedBed.trim();
+        if (!allowedBeds.includes(trimmed)) {
+            throw new ValidationError(`Invalid bed "${trimmed}" for Room ${room.roomNumber}. Valid options: ${allowedBeds.join(', ')}`);
+        }
         if (takenBeds.has(trimmed)) {
             throw new ConflictError(`${trimmed} is already occupied in room ${room.roomNumber}`);
         }
         return trimmed;
     }
-    for (let i = 0; i < room.capacity; i++) {
-        const label = BED_LABELS[i] ?? `Bed ${i + 1}`;
+    for (const label of allowedBeds) {
         if (!takenBeds.has(label)) {
             return label;
         }
@@ -81,7 +85,10 @@ function chooseBedNumber(room, requestedBed) {
     return `Bed ${room.occupiedCount + 1}`;
 }
 export function executeStudentAllocationTransfer(params) {
-    const { studentId, targetRoomId, bedNumber, actor, remarks } = params;
+    const { actor, remarks } = params;
+    const studentId = requireNonEmptyString(params.studentId, 'Student ID');
+    const targetRoomId = requireNonEmptyString(params.targetRoomId, 'Target room ID');
+    const bedNumber = optionalTrimmedString(params.bedNumber, 'Bed number');
     const student = store.students.find((s) => s.id === studentId);
     if (!student) {
         throw new NotFoundError('Student record not found');
@@ -94,6 +101,15 @@ export function executeStudentAllocationTransfer(params) {
     if (!targetHostel) {
         throw new NotFoundError('Destination hostel not found');
     }
+    const previousRoom = student.roomId
+        ? store.rooms.find((r) => r.id === student.roomId)
+        : undefined;
+    const previousHostel = student.hostelId
+        ? store.hostels.find((h) => h.id === student.hostelId)
+        : undefined;
+    if (previousHostel && previousHostel.category !== targetHostel.category) {
+        throw new ValidationError(`Cannot allocate student from ${previousHostel.category}'s hostel to ${targetHostel.category}'s hostel`);
+    }
     if (targetRoom.active === false || targetRoom.status === 'inactive') {
         throw new ValidationError(`Room ${targetRoom.roomNumber} is currently inactive`);
     }
@@ -102,18 +118,12 @@ export function executeStudentAllocationTransfer(params) {
     }
     syncRoomMetrics(targetRoom);
     const isSameRoom = student.roomId === targetRoom.id;
-    if (isSameRoom && (!bedNumber || bedNumber.trim() === student.bedNumber)) {
+    if (isSameRoom && (!bedNumber || bedNumber === student.bedNumber)) {
         throw new ValidationError(`${student.fullName} is already allocated to room ${targetRoom.roomNumber} (${student.bedNumber})`);
     }
     if (!isSameRoom && targetRoom.occupiedCount >= targetRoom.capacity) {
         throw new ConflictError(`Destination room ${targetRoom.roomNumber} is already at full capacity (${targetRoom.occupiedCount}/${targetRoom.capacity})`);
     }
-    const previousRoom = student.roomId
-        ? store.rooms.find((r) => r.id === student.roomId)
-        : undefined;
-    const previousHostel = student.hostelId
-        ? store.hostels.find((h) => h.id === student.hostelId)
-        : undefined;
     if (previousRoom && !isSameRoom) {
         previousRoom.occupantStudentIds = previousRoom.occupantStudentIds.filter((id) => id !== student.id);
         syncRoomMetrics(previousRoom);
@@ -220,8 +230,17 @@ export function releaseStudentAllocation(actor, studentId, remarks) {
     return record;
 }
 export function listDetailedRoomsForUser(user, filters) {
-    if (filters?.hostelId && filters.hostelId !== 'all' && !canAccessHostel(user, filters.hostelId)) {
-        throw new ForbiddenError('Access denied: requested hostel is outside your assigned scope');
+    if (filters?.hostelId && filters.hostelId !== 'all') {
+        const canQueryCompatibleStudentRooms = user.role === 'student' &&
+            Boolean(filters.availableOnly) &&
+            (() => {
+                const ownHostel = store.hostels.find((h) => h.id === user.hostelId);
+                const requestedHostel = store.hostels.find((h) => h.id === filters.hostelId);
+                return Boolean(ownHostel && requestedHostel && ownHostel.category === requestedHostel.category);
+            })();
+        if (!canQueryCompatibleStudentRooms && !canAccessHostel(user, filters.hostelId)) {
+            throw new ForbiddenError('Access denied: requested hostel is outside your assigned scope');
+        }
     }
     let rooms;
     if (user.role === 'admin') {
@@ -420,10 +439,11 @@ export function listRoomChangeRequestsForUser(user, filters) {
     }
     return items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
-export function createRoomChangeRequest(user, payload) {
+export function createRoomChangeRequest(user, rawPayload) {
     if (user.role !== 'student' || !user.studentId) {
         throw new ForbiddenError('Only students can submit room-change requests');
     }
+    const payload = ensurePlainObject(rawPayload);
     const student = store.students.find((s) => s.id === user.studentId);
     if (!student)
         throw new NotFoundError('Student record not found');
@@ -435,7 +455,7 @@ export function createRoomChangeRequest(user, payload) {
     if (!currentHostel || !currentRoom) {
         throw new NotFoundError('Current room allocation could not be located');
     }
-    const reason = (payload.reason ?? '').trim();
+    const reason = requireNonEmptyString(payload.reason, 'Reason');
     if (reason.length < 8) {
         throw new ValidationError('Please provide a clear reason (at least 8 characters)');
     }
@@ -443,12 +463,21 @@ export function createRoomChangeRequest(user, payload) {
     if (hasActiveRequest) {
         throw new ConflictError('You already have an active room-change request pending review. Cancel or wait for resolution first.');
     }
-    let preferredHostel = payload.preferredHostelId
-        ? store.hostels.find((h) => h.id === payload.preferredHostelId)
+    const preferredHostelId = optionalTrimmedString(payload.preferredHostelId, 'Preferred hostel');
+    const preferredRoomId = optionalTrimmedString(payload.preferredRoomId, 'Preferred room');
+    const preferredRoomType = payload.preferredRoomType !== undefined && payload.preferredRoomType !== ''
+        ? requireEnumValue(payload.preferredRoomType, ROOM_TYPES, 'Preferred room type')
         : undefined;
+    let preferredHostel;
+    if (preferredHostelId) {
+        preferredHostel = store.hostels.find((h) => h.id === preferredHostelId);
+        if (!preferredHostel) {
+            throw new NotFoundError('Selected preferred hostel was not found');
+        }
+    }
     let preferredRoom;
-    if (payload.preferredRoomId) {
-        preferredRoom = store.rooms.find((r) => r.id === payload.preferredRoomId);
+    if (preferredRoomId) {
+        preferredRoom = store.rooms.find((r) => r.id === preferredRoomId);
         if (!preferredRoom) {
             throw new NotFoundError('Selected preferred room was not found');
         }
@@ -487,7 +516,7 @@ export function createRoomChangeRequest(user, payload) {
         preferredHostelName: preferredHostel?.name ?? currentHostel.name,
         preferredRoomId: preferredRoom?.id,
         preferredRoomNumber: preferredRoom?.roomNumber,
-        preferredRoomType: payload.preferredRoomType ?? preferredRoom?.type,
+        preferredRoomType: preferredRoomType ?? preferredRoom?.type,
         reason,
         status: 'pending',
         createdAt: now,
@@ -527,8 +556,9 @@ export function reviewRoomChangeRequest(user, requestId, payload) {
     if (request.status !== 'pending' && request.status !== 'under_review') {
         throw new ValidationError(`Request ${request.requestCode} has already been ${request.status}`);
     }
+    const decision = requireEnumValue(payload.decision, ['under_review', 'approve', 'reject'], 'Decision');
     const now = new Date().toISOString();
-    if (payload.decision === 'under_review') {
+    if (decision === 'under_review') {
         request.status = 'under_review';
         request.reviewedBy = user.fullName;
         request.reviewedByRole = user.role;
@@ -537,7 +567,7 @@ export function reviewRoomChangeRequest(user, requestId, payload) {
         pushNotificationOnce(getStudentUserId(request.studentId), 'Room-Change Request Under Review', `Your request ${request.requestCode} is being reviewed by ${user.fullName}.`, 'info', '/student/room');
         return request;
     }
-    if (payload.decision === 'reject') {
+    if (decision === 'reject') {
         const reason = (payload.rejectionReason ?? payload.remarks ?? '').trim();
         if (reason.length < 5) {
             throw new ValidationError('Please provide a clear rejection reason (at least 5 characters)');
@@ -593,26 +623,31 @@ export function reviewRoomChangeRequest(user, requestId, payload) {
     return request;
 }
 // ---------- Admin Hostel / Block / Room Inventory Management ----------
-export function createHostelForAdmin(user, payload) {
+export function createHostelForAdmin(user, rawPayload) {
     if (user.role !== 'admin')
         throw new ForbiddenError('Admin access required');
-    const code = (payload.code ?? '').trim().toUpperCase();
-    const name = (payload.name ?? '').trim();
-    const messHallName = (payload.messHallName ?? '').trim();
-    if (!code || !name || !messHallName) {
-        throw new ValidationError('Hostel code, name, and mess hall name are required');
-    }
+    const payload = ensurePlainObject(rawPayload);
+    const code = requireNonEmptyString(payload.code, 'Hostel code').toUpperCase();
+    const name = requireNonEmptyString(payload.name, 'Hostel name');
+    const messHallName = requireNonEmptyString(payload.messHallName, 'Mess hall name');
     if (store.hostels.some((h) => h.code.toUpperCase() === code)) {
         throw new ConflictError(`Hostel code ${code} already exists`);
     }
-    const floors = Math.max(1, Number(payload.totalFloors) || 1);
+    const category = requireEnumValue(payload.category, ['Men', 'Women'], 'Category');
+    const status = payload.status !== undefined
+        ? requireEnumValue(payload.status, ['operational', 'maintenance'], 'Hostel status')
+        : 'operational';
+    const floors = payload.totalFloors !== undefined
+        ? requireFiniteInteger(payload.totalFloors, 'Total floors', 1, 20)
+        : 1;
     const id = `hostel-${crypto.randomUUID().slice(0, 6)}`;
-    const buildingName = (payload.initialBuildingName ?? 'Main Wing').trim() || 'Main Wing';
+    const buildingName = optionalTrimmedString(payload.initialBuildingName, 'Initial building name') ?? 'Main Wing';
+    const location = optionalTrimmedString(payload.location, 'Location') ?? 'VITStay Central Campus';
     const hostel = {
         id,
         code,
         name,
-        category: payload.category === 'Women' ? 'Women' : 'Men',
+        category,
         totalFloors: floors,
         buildings: [
             {
@@ -628,66 +663,79 @@ export function createHostelForAdmin(user, payload) {
         wardenIds: [],
         wardenName: 'Unassigned',
         messHallName,
-        status: payload.status === 'maintenance' ? 'maintenance' : 'operational',
-        location: payload.location?.trim() || 'VITStay Central Campus',
-        facilities: payload.facilities && payload.facilities.length > 0
-            ? payload.facilities
+        status,
+        location,
+        facilities: Array.isArray(payload.facilities) && payload.facilities.length > 0
+            ? payload.facilities.filter((f) => typeof f === 'string' && f.trim().length > 0).map((f) => f.trim())
             : ['24/7 Wi-Fi Mesh', 'RO Water Dispensers', 'Study Room'],
     };
     store.hostels.push(hostel);
     recordActivityLog(hostel.id, hostel.name, user.fullName, user.role, `Created hostel ${hostel.name} (${hostel.code})`, 'room');
     return hostel;
 }
-export function updateHostelForAdmin(user, hostelId, payload) {
+export function updateHostelForAdmin(user, hostelId, rawPayload) {
     if (user.role !== 'admin')
         throw new ForbiddenError('Admin access required');
     const hostel = store.hostels.find((h) => h.id === hostelId);
     if (!hostel)
         throw new NotFoundError('Hostel not found');
-    if (payload.name?.trim())
-        hostel.name = payload.name.trim();
-    if (payload.messHallName?.trim())
-        hostel.messHallName = payload.messHallName.trim();
-    if (payload.wardenName?.trim())
-        hostel.wardenName = payload.wardenName.trim();
-    if (payload.location?.trim())
-        hostel.location = payload.location.trim();
-    if (payload.status === 'operational' || payload.status === 'maintenance') {
-        hostel.status = payload.status;
+    const payload = ensurePlainObject(rawPayload);
+    const name = optionalTrimmedString(payload.name, 'Hostel name');
+    const messHallName = optionalTrimmedString(payload.messHallName, 'Mess hall name');
+    const wardenName = optionalTrimmedString(payload.wardenName, 'Warden name');
+    const location = optionalTrimmedString(payload.location, 'Location');
+    if (name)
+        hostel.name = name;
+    if (messHallName)
+        hostel.messHallName = messHallName;
+    if (wardenName)
+        hostel.wardenName = wardenName;
+    if (location)
+        hostel.location = location;
+    if (payload.status !== undefined) {
+        hostel.status = requireEnumValue(payload.status, ['operational', 'maintenance'], 'Hostel status');
     }
-    if (typeof payload.totalFloors === 'number' && payload.totalFloors >= 1) {
-        hostel.totalFloors = payload.totalFloors;
+    if (payload.totalFloors !== undefined) {
+        hostel.totalFloors = requireFiniteInteger(payload.totalFloors, 'Total floors', 1, 20);
     }
     if (Array.isArray(payload.facilities)) {
-        hostel.facilities = payload.facilities.map((f) => f.trim()).filter(Boolean);
+        hostel.facilities = payload.facilities
+            .filter((f) => typeof f === 'string')
+            .map((f) => f.trim())
+            .filter(Boolean);
     }
     recordActivityLog(hostel.id, hostel.name, user.fullName, user.role, `Updated hostel details for ${hostel.name}`, 'room');
     return hostel;
 }
-export function addBuildingForAdmin(user, hostelId, payload) {
+export function addBuildingForAdmin(user, hostelId, rawPayload) {
     if (user.role !== 'admin')
         throw new ForbiddenError('Admin access required');
     const hostel = store.hostels.find((h) => h.id === hostelId);
     if (!hostel)
         throw new NotFoundError('Hostel not found');
-    const name = (payload.name ?? '').trim();
-    if (!name)
-        throw new ValidationError('Block/Wing name is required');
+    const payload = ensurePlainObject(rawPayload);
+    const name = requireNonEmptyString(payload.name, 'Block/Wing name');
     if (hostel.buildings.some((b) => b.name.toLowerCase() === name.toLowerCase())) {
         throw new ConflictError(`Block '${name}' already exists in ${hostel.name}`);
     }
+    const floors = payload.floors !== undefined
+        ? requireFiniteInteger(payload.floors, 'Floors', 1, 20)
+        : 1;
+    const capacity = payload.capacity !== undefined
+        ? requireFiniteInteger(payload.capacity, 'Capacity', 0, 5000)
+        : 0;
     const building = {
         id: `bld-${crypto.randomUUID().slice(0, 6)}`,
         name,
-        floors: Math.max(1, Number(payload.floors) || 1),
-        capacity: payload.capacity ? Math.max(0, Number(payload.capacity)) : 0,
+        floors,
+        capacity,
         active: true,
     };
     hostel.buildings.push(building);
     recordActivityLog(hostel.id, hostel.name, user.fullName, user.role, `Added block ${name} to ${hostel.name}`, 'room');
     return hostel;
 }
-export function updateBuildingForAdmin(user, hostelId, buildingId, payload) {
+export function updateBuildingForAdmin(user, hostelId, buildingId, rawPayload) {
     if (user.role !== 'admin')
         throw new ForbiddenError('Admin access required');
     const hostel = store.hostels.find((h) => h.id === hostelId);
@@ -696,41 +744,55 @@ export function updateBuildingForAdmin(user, hostelId, buildingId, payload) {
     const building = hostel.buildings.find((b) => b.id === buildingId);
     if (!building)
         throw new NotFoundError('Block/Wing not found');
+    const payload = ensurePlainObject(rawPayload);
     if (payload.active === false) {
         const hasOccupiedRoom = store.rooms.some((r) => r.buildingId === building.id && r.occupiedCount > 0);
         if (hasOccupiedRoom) {
             throw new ConflictError(`Cannot deactivate ${building.name} while rooms inside it are occupied`);
         }
         building.active = false;
+        for (const r of store.rooms) {
+            if (r.buildingId === building.id) {
+                r.active = false;
+                syncRoomMetrics(r);
+            }
+        }
+        syncHostelMetrics(hostel.id);
     }
     else if (payload.active === true) {
         building.active = true;
     }
-    if (payload.name?.trim())
-        building.name = payload.name.trim();
-    if (typeof payload.floors === 'number' && payload.floors >= 1)
-        building.floors = payload.floors;
+    const nextName = optionalTrimmedString(payload.name, 'Block/Wing name');
+    if (nextName)
+        building.name = nextName;
+    if (payload.floors !== undefined) {
+        building.floors = requireFiniteInteger(payload.floors, 'Floors', 1, 20);
+    }
     return hostel;
 }
-export function createRoomForAdmin(user, payload) {
+export function createRoomForAdmin(user, rawPayload) {
     if (user.role !== 'admin')
         throw new ForbiddenError('Admin access required');
-    const hostel = store.hostels.find((h) => h.id === payload.hostelId);
+    const payload = ensurePlainObject(rawPayload);
+    const hostelId = requireNonEmptyString(payload.hostelId, 'Hostel ID');
+    const buildingId = requireNonEmptyString(payload.buildingId, 'Building ID');
+    const hostel = store.hostels.find((h) => h.id === hostelId);
     if (!hostel)
         throw new NotFoundError('Target hostel not found');
-    const building = hostel.buildings.find((b) => b.id === payload.buildingId);
+    const building = hostel.buildings.find((b) => b.id === buildingId);
     if (!building)
         throw new NotFoundError('Target block/wing not found in this hostel');
-    const roomNumber = (payload.roomNumber ?? '').trim().toUpperCase();
-    if (!roomNumber)
-        throw new ValidationError('Room number is required');
+    if (!building.active) {
+        throw new ValidationError(`Cannot create a room inside inactive block "${building.name}"`);
+    }
+    const roomNumber = requireNonEmptyString(payload.roomNumber, 'Room number').toUpperCase();
     const duplicate = store.rooms.some((r) => r.hostelId === hostel.id && r.roomNumber.toUpperCase() === roomNumber);
     if (duplicate) {
         throw new ConflictError(`Room ${roomNumber} already exists in ${hostel.name}`);
     }
-    const capacity = Math.max(1, Math.min(6, Number(payload.capacity) || 2));
-    const floor = Math.max(1, Number(payload.floor) || 1);
-    const type = ROOM_TYPES.includes(payload.type) ? payload.type : 'Twin AC';
+    const type = requireEnumValue(payload.type, ROOM_TYPES, 'Room type');
+    const capacity = requireFiniteInteger(payload.capacity ?? 2, 'Capacity', 1, 6);
+    const floor = requireFiniteInteger(payload.floor ?? 1, 'Floor', 1, Math.max(building.floors, hostel.totalFloors, 20));
     const room = {
         id: `room-${crypto.randomUUID().slice(0, 6)}`,
         hostelId: hostel.id,
@@ -742,8 +804,8 @@ export function createRoomForAdmin(user, payload) {
         occupiedCount: 0,
         occupantStudentIds: [],
         status: 'available',
-        amenities: payload.amenities && payload.amenities.length > 0
-            ? payload.amenities
+        amenities: Array.isArray(payload.amenities) && payload.amenities.length > 0
+            ? payload.amenities.filter((a) => typeof a === 'string' && a.trim().length > 0).map((a) => a.trim())
             : ['High-Speed Wi-Fi', 'Study Desk', 'Wardrobe'],
         active: true,
     };
@@ -752,36 +814,44 @@ export function createRoomForAdmin(user, payload) {
     recordActivityLog(hostel.id, hostel.name, user.fullName, user.role, `Added Room ${room.roomNumber} (${type}, Cap ${capacity})`, 'room');
     return enrichRoom(room);
 }
-export function updateRoomForAdmin(user, roomId, payload) {
+export function updateRoomForAdmin(user, roomId, rawPayload) {
     if (user.role !== 'admin')
         throw new ForbiddenError('Admin access required');
     const room = store.rooms.find((r) => r.id === roomId);
     if (!room)
         throw new NotFoundError('Room not found');
+    const payload = ensurePlainObject(rawPayload);
     syncRoomMetrics(room);
     if (payload.active === false && room.occupiedCount > 0) {
         throw new ConflictError(`Cannot deactivate Room ${room.roomNumber} while ${room.occupiedCount} student(s) are allocated to it`);
     }
-    if (typeof payload.capacity === 'number') {
-        const cap = Math.max(1, Math.min(6, payload.capacity));
+    if (payload.capacity !== undefined) {
+        const cap = requireFiniteInteger(payload.capacity, 'Capacity', 1, 6);
         if (cap < room.occupiedCount) {
             throw new ConflictError(`Cannot reduce capacity of Room ${room.roomNumber} below current occupancy (${room.occupiedCount})`);
         }
         room.capacity = cap;
     }
-    if (payload.roomNumber?.trim()) {
-        const nextNum = payload.roomNumber.trim().toUpperCase();
+    const nextRoomNum = optionalTrimmedString(payload.roomNumber, 'Room number');
+    if (nextRoomNum) {
+        const nextNum = nextRoomNum.toUpperCase();
         const conflict = store.rooms.some((r) => r.id !== room.id && r.hostelId === room.hostelId && r.roomNumber.toUpperCase() === nextNum);
         if (conflict)
             throw new ConflictError(`Room ${nextNum} already exists in this hostel`);
         room.roomNumber = nextNum;
     }
-    if (typeof payload.floor === 'number' && payload.floor >= 1)
-        room.floor = payload.floor;
-    if (payload.type && ROOM_TYPES.includes(payload.type))
-        room.type = payload.type;
-    if (Array.isArray(payload.amenities))
-        room.amenities = payload.amenities.filter(Boolean);
+    if (payload.floor !== undefined) {
+        room.floor = requireFiniteInteger(payload.floor, 'Floor', 1, 20);
+    }
+    if (payload.type !== undefined) {
+        room.type = requireEnumValue(payload.type, ROOM_TYPES, 'Room type');
+    }
+    if (Array.isArray(payload.amenities)) {
+        room.amenities = payload.amenities
+            .filter((a) => typeof a === 'string')
+            .map((a) => a.trim())
+            .filter(Boolean);
+    }
     if (typeof payload.active === 'boolean')
         room.active = payload.active;
     if (payload.status === 'maintenance') {
@@ -790,8 +860,9 @@ export function updateRoomForAdmin(user, roomId, payload) {
         }
         room.status = 'maintenance';
     }
-    else if (payload.status && payload.status !== 'inactive') {
-        room.status = payload.status;
+    else if (payload.status !== undefined && payload.status !== 'inactive') {
+        const validStatus = requireEnumValue(payload.status, ['available', 'occupied', 'partial', 'maintenance', 'inactive'], 'Room status');
+        room.status = validStatus;
     }
     syncRoomMetrics(room);
     syncHostelMetrics(room.hostelId);
@@ -809,6 +880,13 @@ export function deleteOrDeactivateRoomForAdmin(user, roomId, mode = 'deactivate'
         throw new ConflictError(`Cannot ${mode} Room ${room.roomNumber} because ${room.occupiedCount} student(s) are currently allocated. Release or reassign occupants first.`);
     }
     const hostel = store.hostels.find((h) => h.id === room.hostelId);
+    for (const rcr of store.roomChangeRequests) {
+        if ((rcr.status === 'pending' || rcr.status === 'under_review') &&
+            rcr.preferredRoomId === room.id) {
+            rcr.preferredRoomId = undefined;
+            rcr.preferredRoomNumber = undefined;
+        }
+    }
     if (mode === 'delete') {
         store.rooms.splice(roomIdx, 1);
         syncHostelMetrics(room.hostelId);

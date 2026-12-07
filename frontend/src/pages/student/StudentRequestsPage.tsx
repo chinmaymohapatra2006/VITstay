@@ -20,11 +20,18 @@ import { formatDate, formatRelativeTime } from '../../utils/formatters';
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All Statuses' },
-  { value: 'pending', label: 'Pending' },
-  { value: 'approved', label: 'Approved' },
+  { value: 'pending', label: 'Pending / Submitted / Under Review' },
+  { value: 'assigned', label: 'Assigned' },
+  { value: 'acknowledged', label: 'Acknowledged' },
   { value: 'in_progress', label: 'In Progress' },
+  { value: 'on_hold', label: 'On Hold' },
+  { value: 'resolution_submitted', label: 'Resolution Submitted' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'checked_in', label: 'Checked In' },
+  { value: 'checked_out', label: 'Checked Out' },
   { value: 'completed', label: 'Completed / Resolved' },
   { value: 'rejected', label: 'Rejected' },
+  { value: 'cancelled', label: 'Cancelled' },
 ];
 
 const TYPE_OPTIONS = [

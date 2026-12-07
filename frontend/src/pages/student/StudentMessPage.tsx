@@ -29,7 +29,7 @@ import { useFetch } from '../../hooks/useFetch';
 import { useToast } from '../../hooks/useToast';
 import { messService } from '../../services/messService';
 import { MessMeal } from '../../types';
-import { formatDate, formatRelativeTime } from '../../utils/formatters';
+import { formatDate, formatRelativeTime, getLocalTodayInputDate } from '../../utils/formatters';
 
 const mealMeta: Record<
   MessMeal['mealType'],
@@ -67,7 +67,7 @@ export function StudentMessPage() {
   // Feedback Modal
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [fbMealType, setFbMealType] = useState<MessMeal['mealType']>('Lunch');
-  const [fbDate, setFbDate] = useState(new Date().toISOString().slice(0, 10));
+  const [fbDate, setFbDate] = useState(getLocalTodayInputDate());
   const [fbRating, setFbRating] = useState(5);
   const [fbComment, setFbComment] = useState('');
   const [fbSubmitting, setFbSubmitting] = useState(false);
@@ -115,7 +115,7 @@ export function StudentMessPage() {
     }
   };
 
-  if (loading) return <DashboardSkeleton />;
+  if (loading && !data) return <DashboardSkeleton />;
   if (error || !data) {
     return (
       <ErrorState

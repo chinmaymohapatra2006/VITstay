@@ -134,7 +134,7 @@ export function AdminSettingsPage() {
               </div>
               <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
                 <span className="font-medium text-slate-700">High / Medium / Low SLA</span>
-                <Badge variant="amber">12h / 24h / 48h</Badge>
+                <Badge variant="amber">24h / 48h / 72h</Badge>
               </div>
               <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
                 <span className="font-medium text-slate-700">Weekday Hostel Gate Curfew</span>

@@ -181,7 +181,9 @@ export function StudentProfilePage() {
             <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs">
               <p className="text-slate-500">Hostel & Room</p>
               <p className="font-semibold text-slate-900">
-                {hostel.code} • Room {room.roomNumber} ({student.bedNumber})
+                {room.id === 'unassigned' || room.roomNumber === 'Unassigned'
+                  ? 'Room Allocation Pending'
+                  : `${hostel.code} • Room ${room.roomNumber}${student.bedNumber ? ` (${student.bedNumber})` : ''}`}
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs">
@@ -241,7 +243,9 @@ export function StudentProfilePage() {
             <div>
               <dt className="text-slate-500">Room & Bed</dt>
               <dd className="mt-1 font-semibold text-indigo-700">
-                Room {room.roomNumber} ({student.bedNumber})
+                {room.id === 'unassigned' || room.roomNumber === 'Unassigned'
+                  ? 'Unassigned'
+                  : `Room ${room.roomNumber}${student.bedNumber ? ` (${student.bedNumber})` : ''}`}
               </dd>
             </div>
             <div>

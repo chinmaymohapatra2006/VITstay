@@ -78,6 +78,7 @@ export function StudentDashboard() {
   const firstName = student.fullName.split(' ')[0];
   const greeting = getTimeOfDayGreeting();
   const formattedToday = getFormattedToday();
+  const isUnassigned = !room.id || room.id === 'unassigned' || room.roomNumber === 'Unassigned';
 
   const quickActions = [
     {
@@ -89,14 +90,14 @@ export function StudentDashboard() {
     },
     {
       label: 'Apply for Leave',
-      description: 'Outpass records & leave status (Prompt 5)',
+      description: 'Outpass records & leave status',
       icon: DoorOpen,
       to: '/student/leave-outpass',
       tone: 'text-indigo-700 bg-indigo-50 border-indigo-100',
     },
     {
       label: 'Register Visitor',
-      description: 'Parent & guest visit passes (Prompt 5)',
+      description: 'Parent & guest visit passes',
       icon: UserCheck,
       to: '/student/visitors',
       tone: 'text-emerald-700 bg-emerald-50 border-emerald-100',
@@ -148,7 +149,9 @@ export function StudentDashboard() {
               <span>{hostel.name}</span>
               <span>•</span>
               <span>
-                Room {room.roomNumber} ({student.bedNumber})
+                {isUnassigned
+                  ? 'Room Allocation Pending'
+                  : `Room ${room.roomNumber}${student.bedNumber ? ` (${student.bedNumber})` : ''}`}
               </span>
             </div>
           </div>
@@ -239,10 +242,12 @@ export function StudentDashboard() {
                 </div>
                 <div>
                   <p className="text-base font-bold text-slate-900">
-                    Room {room.roomNumber} • {hostel.name}
+                    {isUnassigned ? `Unassigned • ${hostel.name}` : `Room ${room.roomNumber} • ${hostel.name}`}
                   </p>
                   <p className="text-xs text-slate-600">
-                    Floor {room.floor} • {room.type} • Assigned {student.bedNumber}
+                    {isUnassigned
+                      ? 'Pending official room allocation from Hostel Administration'
+                      : `Floor ${room.floor} • ${room.type}${student.bedNumber ? ` • Assigned ${student.bedNumber}` : ''}`}
                   </p>
                 </div>
               </div>
@@ -262,7 +267,9 @@ export function StudentDashboard() {
               </div>
               <div>
                 <p className="text-slate-500">Assigned Bed</p>
-                <p className="mt-0.5 font-semibold text-indigo-700">{student.bedNumber}</p>
+                <p className="mt-0.5 font-semibold text-indigo-700">
+                  {student.bedNumber || 'Pending'}
+                </p>
               </div>
               <div>
                 <p className="text-slate-500">Block Warden</p>

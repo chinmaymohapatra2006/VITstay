@@ -63,6 +63,13 @@ export function StaffTasksPage() {
         setStatusFilter(f);
         setPriorityFilter('all');
       }
+    } else {
+      setStatusFilter('all');
+      setPriorityFilter('all');
+    }
+    const q = searchParams.get('q');
+    if (q !== null) {
+      setSearch(q);
     }
   }, [searchParams]);
 
@@ -94,7 +101,7 @@ export function StaffTasksPage() {
     setSearchParams(searchParams, { replace: true });
   };
 
-  if (loading) return <DashboardSkeleton />;
+  if (loading && !data) return <DashboardSkeleton />;
   if (error) {
     return (
       <ErrorState title="Unable to load Assigned Tasks" message={error} onRetry={refetch} />

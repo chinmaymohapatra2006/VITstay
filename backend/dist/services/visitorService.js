@@ -3,6 +3,7 @@ import { canAccessHostel } from '../config/rbac.js';
 import { store } from '../data/store.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, } from '../utils/errors.js';
 import { getStudentUserId, notifyHostelWardens, pushNotificationOnce, recordActivityLog, } from '../utils/notifications.js';
+import { ensurePlainObject, getLocalTodayIsoDate, optionalTrimmedString, requireEnumValue, requireFiniteInteger, requireNonEmptyString, requireValidCalendarDate, requireValidPhone, } from '../utils/validation.js';
 function formatTime12h(hhmm) {
     const [hStr, mStr] = hhmm.split(':');
     const h = Number.parseInt(hStr ?? '0', 10);
@@ -72,7 +73,7 @@ export function listVisitorsDetailedForUser(user, filters) {
 }
 export function getVisitorStatsForUser(user, hostelIdFilter) {
     const scoped = listVisitorsDetailedForUser(user, { hostelId: hostelIdFilter });
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalTodayIsoDate();
     return {
         total: scoped.length,
         pending: scoped.filter((v) => v.status === 'pending' || v.status === 'under_review').length,
@@ -85,10 +86,11 @@ export function getVisitorStatsForUser(user, hostelIdFilter) {
             (v.status === 'approved' || v.status === 'pending' || v.status === 'checked_in')).length,
     };
 }
-export function createVisitorRequestForStudent(user, payload) {
+export function createVisitorRequestForStudent(user, rawPayload) {
     if (user.role !== 'student' || !user.studentId) {
         throw new ForbiddenError('Only students can register visitor requests');
     }
+    const payload = ensurePlainObject(rawPayload);
     const student = store.students.find((s) => s.id === user.studentId);
     if (!student)
         throw new NotFoundError('Student profile not found');
@@ -99,33 +101,27 @@ export function createVisitorRequestForStudent(user, payload) {
     const room = store.rooms.find((r) => r.id === student.roomId);
     if (!hostel || !room)
         throw new NotFoundError('Student hostel/room allocation not found');
-    const visitorName = (payload.visitorName ?? '').trim();
-    const relationship = (payload.relationship ?? '').trim();
-    const visitorPhone = (payload.visitorPhone ?? '').trim();
-    const purpose = (payload.purpose ?? '').trim();
-    const visitDate = (payload.visitDate ?? '').trim();
+    const visitorName = requireNonEmptyString(payload.visitorName, 'Visitor full name');
+    const relationship = requireNonEmptyString(payload.relationship, 'Relationship');
+    const visitorPhone = requireValidPhone(payload.visitorPhone, 'Visitor phone number');
+    const purpose = requireNonEmptyString(payload.purpose, 'Purpose of visit');
+    const visitDate = requireValidCalendarDate(payload.visitDate, 'Visit date');
     if (visitorName.length < 2 || visitorName.length > 80) {
         throw new ValidationError('Visitor full name must be between 2 and 80 characters');
     }
     if (relationship.length < 2 || relationship.length > 40) {
         throw new ValidationError('Relationship to student must be between 2 and 40 characters');
     }
-    if (visitorPhone.length < 8 || visitorPhone.length > 20 || !/^[+\d\s()-]+$/.test(visitorPhone)) {
-        throw new ValidationError('Please provide a valid visitor phone number (8-20 digits/symbols)');
-    }
     if (purpose.length < 5 || purpose.length > 240) {
         throw new ValidationError('Purpose of visit must be between 5 and 240 characters');
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(visitDate)) {
-        throw new ValidationError('Visit date must be in YYYY-MM-DD format');
-    }
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalTodayIsoDate();
     if (visitDate < todayStr) {
         throw new ValidationError('Visit date cannot be in the past');
     }
-    const arrTime = payload.expectedArrivalTime?.trim();
-    const depTime = payload.expectedDepartureTime?.trim();
-    let formattedSlot = payload.timeSlot?.trim() || '';
+    const arrTime = optionalTrimmedString(payload.expectedArrivalTime, 'Arrival time');
+    const depTime = optionalTrimmedString(payload.expectedDepartureTime, 'Departure time');
+    let formattedSlot = optionalTrimmedString(payload.timeSlot, 'Time slot') ?? '';
     if (arrTime || depTime) {
         if (!arrTime || !depTime || !isValidTime24(arrTime) || !isValidTime24(depTime)) {
             throw new ValidationError('Arrival and departure times must be valid HH:MM (24h) values');
@@ -138,10 +134,12 @@ export function createVisitorRequestForStudent(user, payload) {
     else if (!formattedSlot) {
         formattedSlot = '10:00 AM - 01:00 PM';
     }
-    const visitorCount = payload.visitorCount !== undefined ? Number(payload.visitorCount) : 1;
-    if (!Number.isInteger(visitorCount) || visitorCount < 1 || visitorCount > 5) {
-        throw new ValidationError('Number of visitors must be between 1 and 5');
-    }
+    const visitorCount = payload.visitorCount !== undefined
+        ? requireFiniteInteger(payload.visitorCount, 'Number of visitors', 1, 5)
+        : 1;
+    const organization = optionalTrimmedString(payload.organization, 'Organization');
+    const vehicleInfo = optionalTrimmedString(payload.vehicleInfo, 'Vehicle info');
+    const notes = optionalTrimmedString(payload.notes, 'Notes');
     const maxCode = store.visitorRequests.reduce((max, item) => {
         const num = Number.parseInt(item.visitorCode.replace('VIS-', ''), 10);
         return Number.isNaN(num) ? max : Math.max(max, num);
@@ -164,10 +162,10 @@ export function createVisitorRequestForStudent(user, payload) {
         expectedDepartureTime: depTime,
         timeSlot: formattedSlot,
         visitorCount,
-        organization: payload.organization?.trim() || undefined,
-        vehicleInfo: payload.vehicleInfo?.trim() || undefined,
+        organization,
+        vehicleInfo,
         purpose,
-        notes: payload.notes?.trim() || undefined,
+        notes,
         status: 'pending',
         history: [
             {
@@ -176,7 +174,7 @@ export function createVisitorRequestForStudent(user, payload) {
                 timestamp: now,
                 actor: student.fullName,
                 actorRole: 'student',
-                note: payload.notes?.trim() || undefined,
+                note: notes,
             },
         ],
         createdAt: now,
@@ -222,8 +220,9 @@ export function reviewVisitorRequest(user, visitorId, payload) {
     if (visitor.status !== 'pending' && visitor.status !== 'under_review') {
         throw new ValidationError(`Visitor request ${visitor.visitorCode} has status '${visitor.status}' and cannot be reviewed again`);
     }
+    const decision = requireEnumValue(payload.decision, ['under_review', 'approve', 'reject'], 'Decision');
     const now = new Date().toISOString();
-    if (payload.decision === 'under_review') {
+    if (decision === 'under_review') {
         visitor.status = 'under_review';
         visitor.reviewedBy = user.fullName;
         visitor.updatedAt = now;
@@ -240,7 +239,7 @@ export function reviewVisitorRequest(user, visitorId, payload) {
         ];
         return visitor;
     }
-    if (payload.decision === 'reject') {
+    if (decision === 'reject') {
         const reason = (payload.rejectionReason ?? payload.remarks ?? '').trim();
         if (reason.length < 5) {
             throw new ValidationError('Please provide a clear rejection reason (at least 5 characters)');

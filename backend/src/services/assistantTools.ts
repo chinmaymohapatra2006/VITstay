@@ -13,6 +13,7 @@ import {
   StudentRoomData,
   VisitorRequest,
 } from '../types/index.js';
+import { getLocalTodayIsoDate } from '../utils/validation.js';
 import { createComplaint } from './complaintService.js';
 import { getMessMenuOverview, submitMessFeedback } from './messService.js';
 import {
@@ -66,20 +67,46 @@ export function getTodayMessMenu(user: PublicUser): {
   };
 }
 
+export function getLocalFutureIsoDate(daysAhead = 1): string {
+  const date = new Date();
+  date.setDate(date.getDate() + daysAhead);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export { getLocalTodayIsoDate };
+
 export function getMessMenuForDay(
   user: PublicUser,
   dayName: string
-): { messHallName: string; day: string; meals: MessMeal[]; isToday: boolean } {
+): {
+  messHallName: string;
+  day: string;
+  meals: MessMeal[];
+  isToday: boolean;
+  requestedUnavailable?: boolean;
+} {
   const overview = getMessOverview(user);
   const found = overview.weeklyMenu.find(
     (d) => d.day.toLowerCase() === dayName.trim().toLowerCase()
   );
-  const target = found ?? overview.weeklyMenu.find((d) => d.day === overview.todayDay) ?? overview.weeklyMenu[0];
+  if (!found) {
+    return {
+      messHallName: overview.messHallName,
+      day: dayName.trim() || overview.todayDay,
+      meals: [],
+      isToday: dayName.trim().toLowerCase() === overview.todayDay.toLowerCase(),
+      requestedUnavailable: true,
+    };
+  }
   return {
     messHallName: overview.messHallName,
-    day: target.day,
-    meals: target.meals,
-    isToday: target.day === overview.todayDay,
+    day: found.day,
+    meals: found.meals,
+    isToday: found.day === overview.todayDay,
+    requestedUnavailable: false,
   };
 }
 
@@ -311,7 +338,7 @@ export function getHostelGuidance(topic: 'rules' | 'maintenance' | 'leave' | 'vi
         summary: 'You can register a visitor right here in chat or on the Visitors page:',
         points: [
           'Provide visitor full name, relationship, phone number, visit date, time window, and purpose.',
-          'Example in chat: "Register visitor Anita Sharma (Mother, +91 9811122334) on 2026-12-06 from 10:00 to 13:00 for family visit".',
+          `Example in chat: "Register visitor Anita Sharma (Mother, +91 9811122334) on ${getLocalFutureIsoDate(1)} from 10:00 to 13:00 for family visit".`,
           'Your hostel warden reviews requests, and reception verifies photo ID upon check-in & check-out.',
         ],
       };

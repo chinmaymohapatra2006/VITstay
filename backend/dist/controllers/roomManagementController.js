@@ -1,6 +1,7 @@
 import { addBuildingForAdmin, cancelRoomChangeRequest, createHostelForAdmin, createRoomChangeRequest, createRoomForAdmin, deleteOrDeactivateRoomForAdmin, executeStudentAllocationTransfer, getRoomOccupancyAnalytics, listAllocationsForUser, listDetailedRoomsForUser, listRoomChangeRequestsForUser, releaseStudentAllocation, reviewRoomChangeRequest, setRoomMaintenanceState, updateBuildingForAdmin, updateHostelForAdmin, updateRoomForAdmin, } from '../services/roomManagementService.js';
-import { UnauthorizedError } from '../utils/errors.js';
+import { UnauthorizedError, ValidationError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
+import { ensurePlainObject, optionalTrimmedString } from '../utils/validation.js';
 export function getDetailedRooms(req, res, next) {
     try {
         if (!req.user)
@@ -53,12 +54,8 @@ export function postRoomChangeRequest(req, res, next) {
     try {
         if (!req.user)
             throw new UnauthorizedError();
-        const request = createRoomChangeRequest(req.user, {
-            preferredHostelId: req.body?.preferredHostelId,
-            preferredRoomId: req.body?.preferredRoomId,
-            preferredRoomType: req.body?.preferredRoomType,
-            reason: req.body?.reason,
-        });
+        const body = ensurePlainObject(req.body);
+        const request = createRoomChangeRequest(req.user, body);
         sendSuccess(res, { roomChangeRequest: request }, 'Room-change request submitted', 201);
     }
     catch (err) {
@@ -80,12 +77,13 @@ export function patchReviewRoomChange(req, res, next) {
     try {
         if (!req.user)
             throw new UnauthorizedError();
+        const body = ensurePlainObject(req.body);
         const request = reviewRoomChangeRequest(req.user, String(req.params.id), {
-            decision: req.body?.decision,
-            targetRoomId: req.body?.targetRoomId,
-            bedNumber: req.body?.bedNumber,
-            remarks: req.body?.remarks,
-            rejectionReason: req.body?.rejectionReason,
+            decision: body.decision,
+            targetRoomId: optionalTrimmedString(body.targetRoomId, 'Target room'),
+            bedNumber: optionalTrimmedString(body.bedNumber, 'Bed number'),
+            remarks: optionalTrimmedString(body.remarks, 'Remarks'),
+            rejectionReason: optionalTrimmedString(body.rejectionReason, 'Rejection reason'),
         });
         sendSuccess(res, { roomChangeRequest: request }, 'Room-change request updated');
     }
@@ -97,7 +95,11 @@ export function patchRoomMaintenance(req, res, next) {
     try {
         if (!req.user)
             throw new UnauthorizedError();
-        const room = setRoomMaintenanceState(req.user, String(req.params.id), Boolean(req.body?.maintenance), req.body?.note);
+        const body = ensurePlainObject(req.body);
+        if (typeof body.maintenance !== 'boolean') {
+            throw new ValidationError('maintenance boolean flag is required');
+        }
+        const room = setRoomMaintenanceState(req.user, String(req.params.id), body.maintenance, optionalTrimmedString(body.note, 'Maintenance note'));
         sendSuccess(res, { room }, 'Room maintenance status updated');
     }
     catch (err) {
@@ -177,15 +179,8 @@ export function patchAdminRoom(req, res, next) {
     try {
         if (!req.user)
             throw new UnauthorizedError();
-        const room = updateRoomForAdmin(req.user, String(req.params.id), {
-            roomNumber: req.body?.roomNumber,
-            floor: req.body?.floor !== undefined ? Number(req.body.floor) : undefined,
-            type: req.body?.type,
-            capacity: req.body?.capacity !== undefined ? Number(req.body.capacity) : undefined,
-            status: req.body?.status,
-            amenities: req.body?.amenities,
-            active: req.body?.active,
-        });
+        const body = ensurePlainObject(req.body);
+        const room = updateRoomForAdmin(req.user, String(req.params.id), body);
         sendSuccess(res, { room }, 'Room updated');
     }
     catch (err) {

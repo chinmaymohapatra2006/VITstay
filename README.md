@@ -71,7 +71,7 @@ The primary login page (`/login`) presents **3 roles**: **Student**, **Warden**,
 
 | Portal | Role | Identifier / Email | Password | Scope |
 | :--- | :--- | :--- | :--- | :--- |
-| **Student** | `student` | `aarav.sharma@vitstay.edu` | `Password123!` | Sapphire Block (MH-A), Room A-204 |
+| **Student** | `student` | `aarav.sharma@vitstay.edu` | `Password123!` | Sapphire Block (MH-A), Room A-101 |
 | **Student** | `student` | `rohan.verma@vitstay.edu` | `Password123!` | Sapphire Block (MH-A) |
 | **Warden (Men's)** | `warden` | `warden.mh1` (`rajesh.nair@vitstay.edu`) | `Password123!` | Sapphire Block (`hostel-1`) only |
 | **Warden (Women's)** | `warden` | `warden.lh1` (`meera.iyer@vitstay.edu`) | `Password123!` | Pearl Block (`hostel-3`) only |
@@ -91,7 +91,7 @@ The primary login page (`/login`) presents **3 roles**: **Student**, **Warden**,
    - `/student/complaints` — Maintenance complaint submission, comments, cancel/reopen, SLA tracking
    - `/student/leave-outpass` — Leave/Outpass application form & cancellation
    - `/student/visitors` — Visitor pass pre-registration & cancellation
-   - `/student/mess` — Weekly menu, allergen/dietary filters, dining timings & meal feedback
+   - `/student/mess-menu` — Weekly menu, allergen/dietary filters, dining timings & meal feedback
    - `/student/announcements` — Scoped hostel & campus notices
    - `/student/requests` — Unified tracker across complaints, leave, visitors & room changes
 2. **Warden Portal (`/warden/*`)** — Strictly scoped to assigned hostel block(s)
@@ -132,7 +132,7 @@ The primary login page (`/login`) presents **3 roles**: **Student**, **Warden**,
 
 All endpoints are prefixed with `/api`:
 - `GET /api/health` — Server health check
-- `POST /api/auth/login`, `POST /api/auth/staff/login`, `POST /api/auth/logout`, `GET /api/auth/me`
+- `POST /api/auth/login`, `POST /api/staff/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
 - `GET /api/dashboard/student`, `/warden`, `/admin`
 - `GET/PATCH /api/complaints/*`, `POST /api/complaints/:id/assign`, `PATCH /api/complaints/:id/status`
 - `GET/POST/PATCH /api/staff/*` — Staff tasks, progress updates, resolution submissions, workload & profile

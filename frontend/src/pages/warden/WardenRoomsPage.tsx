@@ -291,7 +291,11 @@ export function WardenRoomsPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:w-[540px]">
+          <div
+            className={`grid grid-cols-1 gap-2 ${
+              activeTab === 'rooms' ? 'sm:grid-cols-3 lg:w-[540px]' : 'sm:grid-cols-2 lg:w-[400px]'
+            }`}
+          >
             <SearchInput
               placeholder="Search room, student, reg no..."
               value={search}
@@ -425,7 +429,9 @@ export function WardenRoomsPage() {
       ) : (
         <div className="space-y-4">
           {filteredChanges.map((req) => {
-            const actionable = req.status === 'pending' || req.status === 'under_review';
+            const isOriginScoped = (user?.assignedHostelIds ?? []).includes(req.currentHostelId);
+            const actionable =
+              (req.status === 'pending' || req.status === 'under_review') && isOriginScoped;
             return (
               <Card key={req.id} className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -468,7 +474,7 @@ export function WardenRoomsPage() {
                   <strong className="text-slate-900">Student Reason:</strong> {req.reason}
                 </p>
 
-                {actionable && (
+                {actionable ? (
                   <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
                     {req.status === 'pending' && (
                       <Button
@@ -497,6 +503,13 @@ export function WardenRoomsPage() {
                       Approve & Transfer
                     </Button>
                   </div>
+                ) : (
+                  (req.status === 'pending' || req.status === 'under_review') &&
+                  !isOriginScoped && (
+                    <div className="border-t border-slate-100 pt-3 text-xs text-amber-700 font-medium">
+                      Incoming cross-hostel transfer request — requires Admin approval or origin warden review.
+                    </div>
+                  )
                 )}
               </Card>
             );

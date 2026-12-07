@@ -29,7 +29,7 @@ import { useFetch } from '../../hooks/useFetch';
 import { useToast } from '../../hooks/useToast';
 import { visitorService } from '../../services/visitorService';
 import { VisitorRequest } from '../../types';
-import { formatDate, formatDateTime } from '../../utils/formatters';
+import { formatDate, formatDateTime, getLocalTodayInputDate } from '../../utils/formatters';
 
 const VISITOR_FILTERS = [
   { key: 'all', label: 'All' },
@@ -73,7 +73,7 @@ export function StudentVisitorsPage() {
   const [cancelling, setCancelling] = useState(false);
 
   // Registration Form State
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getLocalTodayInputDate();
   const [visitorName, setVisitorName] = useState('');
   const [relationship, setRelationship] = useState('Father');
   const [visitorPhone, setVisitorPhone] = useState('');
@@ -409,10 +409,11 @@ export function StudentVisitorsPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visitor-name" className="block text-xs font-semibold text-slate-700 mb-1">
                 Visitor Full Name <span className="text-rose-500">*</span>
               </label>
               <Input
+                id="visitor-name"
                 required
                 minLength={2}
                 placeholder="e.g., Anita Sharma"
@@ -422,10 +423,11 @@ export function StudentVisitorsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visitor-rel" className="block text-xs font-semibold text-slate-700 mb-1">
                 Relationship <span className="text-rose-500">*</span>
               </label>
               <Select
+                id="visitor-rel"
                 value={relationship}
                 onChange={(e) => setRelationship(e.target.value)}
                 options={RELATIONSHIP_OPTIONS}
@@ -433,10 +435,11 @@ export function StudentVisitorsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visitor-phone" className="block text-xs font-semibold text-slate-700 mb-1">
                 Visitor Phone Number <span className="text-rose-500">*</span>
               </label>
               <Input
+                id="visitor-phone"
                 required
                 placeholder="+91 98111 22334"
                 value={visitorPhone}
@@ -445,10 +448,11 @@ export function StudentVisitorsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visitor-date" className="block text-xs font-semibold text-slate-700 mb-1">
                 Visit Date <span className="text-rose-500">*</span>
               </label>
               <Input
+                id="visitor-date"
                 type="date"
                 required
                 min={todayStr}
@@ -458,10 +462,11 @@ export function StudentVisitorsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visitor-arrival" className="block text-xs font-semibold text-slate-700 mb-1">
                 Expected Arrival <span className="text-rose-500">*</span>
               </label>
               <Input
+                id="visitor-arrival"
                 type="time"
                 required
                 value={expectedArrivalTime}
@@ -470,10 +475,11 @@ export function StudentVisitorsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visitor-departure" className="block text-xs font-semibold text-slate-700 mb-1">
                 Expected Departure <span className="text-rose-500">*</span>
               </label>
               <Input
+                id="visitor-departure"
                 type="time"
                 required
                 value={expectedDepartureTime}
@@ -482,10 +488,11 @@ export function StudentVisitorsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visitor-count" className="block text-xs font-semibold text-slate-700 mb-1">
                 Number of Visitors
               </label>
               <Select
+                id="visitor-count"
                 value={visitorCount}
                 onChange={(e) => setVisitorCount(e.target.value)}
                 options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} Person(s)` }))}
@@ -493,10 +500,11 @@ export function StudentVisitorsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visitor-vehicle" className="block text-xs font-semibold text-slate-700 mb-1">
                 Vehicle Registration (Optional)
               </label>
               <Input
+                id="visitor-vehicle"
                 placeholder="e.g., TN-09-AB-1234"
                 value={vehicleInfo}
                 onChange={(e) => setVehicleInfo(e.target.value)}
@@ -505,10 +513,11 @@ export function StudentVisitorsPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor="visitor-purpose" className="block text-xs font-semibold text-slate-700 mb-1">
               Purpose of Visit <span className="text-rose-500">*</span>
             </label>
             <Input
+              id="visitor-purpose"
               required
               minLength={5}
               placeholder="e.g., Dropping semester luggage & parent check-in"
@@ -519,20 +528,22 @@ export function StudentVisitorsPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visitor-org" className="block text-xs font-semibold text-slate-700 mb-1">
                 Organization / City (Optional)
               </label>
               <Input
+                id="visitor-org"
                 placeholder="e.g., Bengaluru / TCS"
                 value={organization}
                 onChange={(e) => setOrganization(e.target.value)}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visitor-notes" className="block text-xs font-semibold text-slate-700 mb-1">
                 Additional Notes (Optional)
               </label>
               <Input
+                id="visitor-notes"
                 placeholder="Any gate instructions for reception"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}

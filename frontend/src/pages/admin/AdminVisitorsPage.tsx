@@ -43,6 +43,7 @@ export function AdminVisitorsPage() {
   const [rejectTarget, setRejectTarget] = useState<VisitorRequest | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const fetcher = useCallback(async () => {
     const [hostelsRes, visRes, statsRes] = await Promise.all([
@@ -84,6 +85,8 @@ export function AdminVisitorsPage() {
     action: 'approve' | 'checkIn' | 'checkOut',
     v: VisitorRequest
   ) => {
+    if (busyId) return;
+    setBusyId(v.id);
     try {
       if (action === 'approve') {
         await visitorService.reviewVisitor(v.id, {
@@ -105,6 +108,8 @@ export function AdminVisitorsPage() {
         description: err instanceof Error ? err.message : undefined,
         variant: 'error',
       });
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -310,6 +315,7 @@ export function AdminVisitorsPage() {
                     <Button
                       size="sm"
                       variant="outline"
+                      disabled={Boolean(busyId)}
                       leftIcon={<XCircle className="h-3.5 w-3.5 text-rose-600" />}
                       onClick={() => {
                         setRejectTarget(v);
@@ -321,6 +327,8 @@ export function AdminVisitorsPage() {
                     <Button
                       size="sm"
                       variant="primary"
+                      isLoading={busyId === v.id}
+                      disabled={Boolean(busyId)}
                       leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                       onClick={() => handleAction('approve', v)}
                     >
@@ -332,6 +340,8 @@ export function AdminVisitorsPage() {
                   <Button
                     size="sm"
                     variant="primary"
+                    isLoading={busyId === v.id}
+                    disabled={Boolean(busyId)}
                     leftIcon={<LogIn className="h-3.5 w-3.5" />}
                     onClick={() => handleAction('checkIn', v)}
                   >
@@ -342,6 +352,8 @@ export function AdminVisitorsPage() {
                   <Button
                     size="sm"
                     variant="secondary"
+                    isLoading={busyId === v.id}
+                    disabled={Boolean(busyId)}
                     leftIcon={<LogOut className="h-3.5 w-3.5" />}
                     onClick={() => handleAction('checkOut', v)}
                   >

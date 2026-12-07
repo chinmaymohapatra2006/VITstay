@@ -1,6 +1,7 @@
 import { cancelVisitorRequestForStudent, checkInVisitor, checkOutVisitor, createVisitorRequestForStudent, getVisitorStatsForUser, listVisitorsDetailedForUser, reviewVisitorRequest, } from '../services/visitorService.js';
 import { UnauthorizedError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
+import { ensurePlainObject, optionalTrimmedString } from '../utils/validation.js';
 export function getVisitorsDetailed(req, res, next) {
     try {
         if (!req.user)
@@ -56,10 +57,11 @@ export function patchReviewVisitor(req, res, next) {
     try {
         if (!req.user)
             throw new UnauthorizedError();
+        const body = ensurePlainObject(req.body);
         const visitor = reviewVisitorRequest(req.user, String(req.params.id), {
-            decision: req.body?.decision,
-            remarks: req.body?.remarks,
-            rejectionReason: req.body?.rejectionReason,
+            decision: body.decision,
+            remarks: optionalTrimmedString(body.remarks, 'Remarks'),
+            rejectionReason: optionalTrimmedString(body.rejectionReason, 'Rejection reason'),
         });
         sendSuccess(res, { visitor }, 'Visitor request updated');
     }

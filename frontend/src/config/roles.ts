@@ -69,3 +69,21 @@ export function getRoleLabel(role: UserRole): string {
       return 'User';
   }
 }
+
+interface RedirectLocationLike {
+  pathname?: string;
+  search?: string;
+  hash?: string;
+}
+
+export function resolvePostLoginPath(role: UserRole, locationState: unknown): string {
+  const fallback = getDashboardPathByRole(role);
+  if (!locationState || typeof locationState !== 'object') return fallback;
+  const from = (locationState as { from?: RedirectLocationLike }).from;
+  if (!from || typeof from.pathname !== 'string') return fallback;
+  const prefix = `/${role}`;
+  if (from.pathname === prefix || from.pathname.startsWith(`${prefix}/`)) {
+    return `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`;
+  }
+  return fallback;
+}

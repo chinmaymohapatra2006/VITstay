@@ -65,7 +65,15 @@ export function WardenAnalyticsPage() {
         />
         <StatCard
           title="Active Complaints"
-          value={complaintStats.submitted + complaintStats.inProgress + complaintStats.onHold}
+          value={
+            complaintStats.submitted +
+            complaintStats.underReview +
+            complaintStats.assigned +
+            complaintStats.acknowledged +
+            complaintStats.inProgress +
+            complaintStats.onHold +
+            complaintStats.resolutionSubmitted
+          }
           subtitle={`${complaintStats.overdue} overdue • ${complaintStats.resolved} resolved`}
           icon={<Wrench className="h-5 w-5" />}
           tone="amber"

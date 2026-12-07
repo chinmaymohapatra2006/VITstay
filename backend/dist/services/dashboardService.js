@@ -63,13 +63,22 @@ export function getStudentDashboard(user) {
         .filter((a) => a.targetHostelId === 'all' || a.targetHostelId === hostel.id)
         .slice(0, 4);
     const todayName = getTodayDayName();
-    const todayMessMenu = store.messMenu.find((m) => m.day === todayName) ?? store.messMenu[0];
+    const publishedMenu = store.messMenu.filter((m) => m.publicationStatus !== 'draft');
+    const todayMessMenu = publishedMenu.find((m) => m.day === todayName) ??
+        publishedMenu[0] ?? {
+        day: todayName,
+        publicationStatus: 'draft',
+        meals: [],
+    };
     const allUnifiedRequests = buildUnifiedStudentRequests(student.id);
     const pendingRequestsOverview = allUnifiedRequests
         .filter((req) => req.status === 'pending' ||
         ACTIVE_COMPLAINT_STATUSES.includes(req.status))
         .slice(0, 5);
-    const latestLeave = studentLeaves[0];
+    const sortedComplaints = [...studentComplaints].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    const sortedLeaves = [...studentLeaves].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const sortedVisitors = [...studentVisitors].sort((a, b) => new Date(b.updatedAt ?? b.createdAt).getTime() - new Date(a.updatedAt ?? a.createdAt).getTime());
+    const latestLeave = sortedLeaves[0];
     const latestLeaveStatus = latestLeave ? latestLeave.status : 'none';
     return {
         student,
@@ -80,16 +89,21 @@ export function getStudentDashboard(user) {
             pendingLeaveRequests: studentLeaves.filter((l) => l.status === 'pending').length,
             pendingTotalRequests: pendingRequestsOverview.length,
             activeComplaints: studentComplaints.filter((c) => ACTIVE_COMPLAINT_STATUSES.includes(c.status)).length,
-            upcomingVisitors: studentVisitors.filter((v) => v.status === 'approved' || v.status === 'pending').length,
+            upcomingVisitors: studentVisitors.filter((v) => v.status === 'approved' || v.status === 'pending' || v.status === 'under_review' || v.status === 'checked_in').length,
             unreadNotifications,
             latestLeaveStatus,
         },
         pendingRequestsOverview,
-        recentComplaints: studentComplaints
+        recentComplaints: sortedComplaints
             .slice(0, 4)
             .map((c) => sanitizeComplaintForUser(c, user)),
-        pendingRequests: studentLeaves.slice(0, 4),
-        upcomingVisitorRequests: studentVisitors.slice(0, 4),
+        pendingRequests: sortedLeaves.filter((l) => l.status === 'pending').slice(0, 4),
+        upcomingVisitorRequests: sortedVisitors
+            .filter((v) => v.status === 'approved' ||
+            v.status === 'pending' ||
+            v.status === 'under_review' ||
+            v.status === 'checked_in')
+            .slice(0, 4),
         announcements,
         todayMessMenu,
     };
@@ -100,11 +114,18 @@ export function getWardenDashboard(user) {
     }
     const scopeIds = user.assignedHostelIds ?? [];
     const assignedHostels = store.hostels.filter((h) => scopeIds.includes(h.id));
-    const scopedRooms = store.rooms.filter((r) => scopeIds.includes(r.hostelId));
+    const scopedRooms = store.rooms.filter((r) => scopeIds.includes(r.hostelId) && r.active !== false);
     const scopedStudents = store.students.filter((s) => scopeIds.includes(s.hostelId));
-    const scopedComplaints = store.complaints.filter((c) => scopeIds.includes(c.hostelId));
-    const scopedLeaves = store.leaveRequests.filter((l) => scopeIds.includes(l.hostelId));
-    const scopedVisitors = store.visitorRequests.filter((v) => scopeIds.includes(v.hostelId));
+    const scopedComplaints = [...store.complaints]
+        .filter((c) => scopeIds.includes(c.hostelId))
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    const scopedLeaves = [...store.leaveRequests]
+        .filter((l) => scopeIds.includes(l.hostelId))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const scopedVisitors = [...store.visitorRequests]
+        .filter((v) => scopeIds.includes(v.hostelId))
+        .sort((a, b) => new Date(b.updatedAt ?? b.createdAt).getTime() -
+        new Date(a.updatedAt ?? a.createdAt).getTime());
     const totalRooms = scopedRooms.length;
     const occupiedRooms = scopedRooms.filter((r) => r.occupiedCount > 0).length;
     const availableRooms = scopedRooms.filter((r) => r.occupiedCount === 0 && r.status !== 'maintenance').length;
@@ -165,7 +186,9 @@ export function getWardenDashboard(user) {
         roomDistribution,
         complaintsByCategory,
         pendingLeaves,
-        recentComplaints: scopedComplaints.slice(0, 5),
+        recentComplaints: scopedComplaints
+            .slice(0, 5)
+            .map((c) => sanitizeComplaintForUser(c, user)),
         recentVisitors: scopedVisitors.slice(0, 5),
         announcements,
         recentActivity,
@@ -178,17 +201,18 @@ export function getAdminDashboard(user) {
     const totalHostels = store.hostels.length;
     const totalStudents = store.students.length;
     const totalWardens = store.users.filter((u) => u.role === 'warden').length;
-    const totalRooms = store.rooms.length;
-    const occupiedRooms = store.rooms.filter((r) => r.occupiedCount > 0).length;
-    const availableRooms = store.rooms.filter((r) => r.occupiedCount === 0 && r.status !== 'maintenance').length;
-    const totalCapacity = store.rooms.reduce((sum, r) => sum + r.capacity, 0);
-    const occupiedBeds = store.rooms.reduce((sum, r) => sum + r.occupiedCount, 0);
+    const activeRooms = store.rooms.filter((r) => r.active !== false);
+    const totalRooms = activeRooms.length;
+    const occupiedRooms = activeRooms.filter((r) => r.occupiedCount > 0).length;
+    const availableRooms = activeRooms.filter((r) => r.occupiedCount === 0 && r.status !== 'maintenance').length;
+    const totalCapacity = activeRooms.reduce((sum, r) => sum + r.capacity, 0);
+    const occupiedBeds = activeRooms.reduce((sum, r) => sum + r.occupiedCount, 0);
     const overallOccupancyRate = totalCapacity > 0 ? Math.round((occupiedBeds / totalCapacity) * 100) : 0;
     const pendingLeaves = store.leaveRequests.filter((l) => l.status === 'pending').length;
     const pendingVisitors = store.visitorRequests.filter((v) => v.status === 'pending').length;
     const activeComplaints = store.complaints.filter((c) => ACTIVE_COMPLAINT_STATUSES.includes(c.status)).length;
     const hostelOccupancyBreakdown = store.hostels.map((hostel) => {
-        const rooms = store.rooms.filter((r) => r.hostelId === hostel.id);
+        const rooms = activeRooms.filter((r) => r.hostelId === hostel.id);
         const cap = rooms.reduce((sum, r) => sum + r.capacity, 0);
         const occBeds = rooms.reduce((sum, r) => sum + r.occupiedCount, 0);
         const occRooms = rooms.filter((r) => r.occupiedCount > 0).length;
@@ -212,11 +236,13 @@ export function getAdminDashboard(user) {
         },
         {
             status: 'Assigned',
-            count: store.complaints.filter((c) => c.status === 'assigned').length,
+            count: store.complaints.filter((c) => c.status === 'assigned' || c.status === 'acknowledged').length,
         },
         {
             status: 'In Progress',
-            count: store.complaints.filter((c) => c.status === 'in_progress' || c.status === 'on_hold').length,
+            count: store.complaints.filter((c) => c.status === 'in_progress' ||
+                c.status === 'on_hold' ||
+                c.status === 'resolution_submitted').length,
         },
         {
             status: 'Resolved',

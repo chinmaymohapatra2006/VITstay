@@ -95,7 +95,7 @@ export function getStudentByIdForUser(user: PublicUser, studentId: string): Stud
 export function getOccupancySummaryForUser(user: PublicUser) {
   const hostels = listHostelsForUser(user);
   return hostels.map((hostel) => {
-    const rooms = store.rooms.filter((r) => r.hostelId === hostel.id);
+    const rooms = store.rooms.filter((r) => r.hostelId === hostel.id && r.active !== false);
     const totalCapacity = rooms.reduce((sum, r) => sum + r.capacity, 0);
     const occupiedBeds = rooms.reduce((sum, r) => sum + r.occupiedCount, 0);
     return {

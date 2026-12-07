@@ -15,6 +15,15 @@ import {
   pushNotificationOnce,
   recordActivityLog,
 } from '../utils/notifications.js';
+import {
+  ensurePlainObject,
+  getLocalTodayIsoDate,
+  optionalTrimmedString,
+  requireEnumValue,
+  requireFiniteInteger,
+  requireNonEmptyString,
+  requireValidCalendarDate,
+} from '../utils/validation.js';
 
 export const MESS_DAYS = [
   'Monday',
@@ -70,7 +79,7 @@ export function getMessMenuOverview(
       ? store.messMenu.filter((d) => d.publicationStatus !== 'draft')
       : store.messMenu;
 
-  const fallbackDay = visibleMenu[0] ?? store.messMenu[0];
+  const fallbackDay = visibleMenu[0];
   const todayEntry = visibleMenu.find((m) => m.day === todayDay) ?? fallbackDay;
 
   const allTags = new Set<string>();
@@ -128,8 +137,8 @@ export function getMessMenuOverview(
   return {
     messHallName: resolveMessHallName(user),
     timings: store.messTimings,
-    todayDay: todayEntry.day,
-    todayMenu: todayEntry.meals,
+    todayDay: todayEntry?.day ?? todayDay,
+    todayMenu: todayEntry?.meals ?? [],
     weeklyMenu: visibleMenu,
     demoNotice: DEMO_TIMINGS_NOTICE,
     allergenNotice: ALLERGEN_NOTICE,
@@ -140,38 +149,27 @@ export function getMessMenuOverview(
 
 export function submitMessFeedback(
   user: PublicUser,
-  payload: {
-    date?: string;
-    mealType: MessMeal['mealType'];
-    rating: number;
-    comment: string;
-  }
+  rawPayload: unknown
 ): MessFeedback {
   if (user.role !== 'student' || !user.studentId) {
     throw new ForbiddenError('Only students can submit dining feedback');
   }
+  const payload = ensurePlainObject(rawPayload);
   const student = store.students.find((s) => s.id === user.studentId);
   if (!student) throw new NotFoundError('Student record not found');
 
   const hostel = store.hostels.find((h) => h.id === student.hostelId);
-  if (!MEAL_TYPES.includes(payload.mealType)) {
-    throw new ValidationError('Invalid meal type; choose Breakfast, Lunch, Snacks, or Dinner');
-  }
-
-  const rating = Number(payload.rating);
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-    throw new ValidationError('Rating must be a whole number between 1 and 5');
-  }
-
-  const comment = (payload.comment ?? '').trim();
+  const mealType = requireEnumValue(payload.mealType, MEAL_TYPES, 'Meal type');
+  const rating = requireFiniteInteger(payload.rating, 'Rating', 1, 5);
+  const comment = requireNonEmptyString(payload.comment, 'Feedback comment');
   if (comment.length < 5 || comment.length > 300) {
     throw new ValidationError('Feedback comment must be between 5 and 300 characters');
   }
 
-  const date = payload.date?.trim() || new Date().toISOString().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    throw new ValidationError('Feedback date must be in YYYY-MM-DD format');
-  }
+  const date =
+    payload.date !== undefined
+      ? requireValidCalendarDate(payload.date, 'Feedback date')
+      : getLocalTodayIsoDate();
 
   const entry: MessFeedback = {
     id: `mfb-${crypto.randomUUID().slice(0, 8)}`,
@@ -182,7 +180,7 @@ export function submitMessFeedback(
     hostelName: hostel?.name ?? 'Campus Hostel',
     messHallName: hostel?.messHallName ?? 'Central Campus Dining Network',
     date,
-    mealType: payload.mealType,
+    mealType,
     rating: rating as 1 | 2 | 3 | 4 | 5,
     comment,
     createdAt: new Date().toISOString(),
@@ -194,7 +192,7 @@ export function submitMessFeedback(
     notifyHostelWardens(
       hostel.id,
       'Low Meal Rating Alert',
-      `${student.fullName} rated ${payload.mealType} (${date}) ${rating}/5: "${comment.slice(0, 80)}"`,
+      `${student.fullName} rated ${mealType} (${date}) ${rating}/5: "${comment.slice(0, 80)}"`,
       'warning',
       '/warden/mess'
     );
@@ -205,7 +203,7 @@ export function submitMessFeedback(
     hostel?.name ?? 'Campus Wide',
     student.fullName,
     'student',
-    `Submitted ${rating}/5 mess feedback for ${payload.mealType} (${date})`,
+    `Submitted ${rating}/5 mess feedback for ${mealType} (${date})`,
     'mess'
   );
 
@@ -293,14 +291,10 @@ export function updateMessMeal(
   user: PublicUser,
   dayName: string,
   mealType: MessMeal['mealType'],
-  payload: {
-    items: string[];
-    timing?: string;
-    dietaryTags?: string[];
-    specialNote?: string;
-  }
+  rawPayload: unknown
 ): MessMenuDay {
   assertMessManager(user);
+  const payload = ensurePlainObject(rawPayload);
 
   const dayEntry = store.messMenu.find(
     (d) => d.day.toLowerCase() === dayName.trim().toLowerCase()
@@ -312,19 +306,28 @@ export function updateMessMeal(
   if (!meal) throw new NotFoundError(`Meal '${mealType}' not found on ${dayEntry.day}`);
 
   const cleanItems = Array.isArray(payload.items)
-    ? payload.items.map((item) => String(item).trim()).filter(Boolean)
+    ? payload.items
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter(Boolean)
     : [];
   if (cleanItems.length === 0) {
     throw new ValidationError('Provide at least one dish/item for the meal');
   }
 
+  const timing = optionalTrimmedString(payload.timing, 'Meal timing');
+  const specialNote = optionalTrimmedString(payload.specialNote, 'Special note');
+
   const now = new Date().toISOString();
   meal.items = cleanItems;
-  if (payload.timing?.trim()) meal.timing = payload.timing.trim();
+  if (timing) meal.timing = timing;
   if (Array.isArray(payload.dietaryTags)) {
-    meal.dietaryTags = payload.dietaryTags.map((t) => String(t).trim()).filter(Boolean);
+    meal.dietaryTags = payload.dietaryTags
+      .filter((t): t is string => typeof t === 'string')
+      .map((t) => t.trim())
+      .filter(Boolean);
   }
-  meal.specialNote = payload.specialNote?.trim() || undefined;
+  meal.specialNote = specialNote;
   meal.updatedAt = now;
   dayEntry.updatedAt = now;
   dayEntry.updatedBy = user.fullName;
@@ -424,25 +427,33 @@ export function setMessDayPublicationStatus(
 
 export function updateMessTimings(
   user: PublicUser,
-  timings: { mealType: string; timing: string }[]
+  timings: unknown
 ) {
   assertMessManager(user);
   if (!Array.isArray(timings) || timings.length === 0) {
     throw new ValidationError('Provide meal timings list');
   }
 
-  for (const item of timings) {
-    if (!MEAL_TYPES.includes(item.mealType as MessMeal['mealType'])) {
-      throw new ValidationError(`Unsupported meal type: ${item.mealType}`);
+  const seenMealTypes = new Set<string>();
+  const updates = new Map<string, string>();
+
+  for (const rawItem of timings) {
+    const item = ensurePlainObject(rawItem, 'Each timing entry must be an object');
+    const mealType = requireEnumValue(item.mealType, MEAL_TYPES, 'Meal type');
+    if (seenMealTypes.has(mealType)) {
+      throw new ValidationError(`Duplicate timing entry for ${mealType}`);
     }
-    if (!item.timing || item.timing.trim().length < 4) {
-      throw new ValidationError(`Provide a valid timing string for ${item.mealType}`);
+    seenMealTypes.add(mealType);
+    const timing = requireNonEmptyString(item.timing, `${mealType} timing`);
+    if (timing.length < 4) {
+      throw new ValidationError(`Provide a valid timing string for ${mealType}`);
     }
+    updates.set(mealType, timing);
   }
 
-  store.messTimings = timings.map((t) => ({
-    mealType: t.mealType,
-    timing: t.timing.trim(),
+  store.messTimings = store.messTimings.map((existing) => ({
+    mealType: existing.mealType,
+    timing: updates.get(existing.mealType) ?? existing.timing,
   }));
 
   for (const dayEntry of store.messMenu) {
@@ -466,18 +477,13 @@ export function updateMessTimings(
 
 export function publishMessAnnouncement(
   user: PublicUser,
-  payload: {
-    title: string;
-    content: string;
-    priority?: 'normal' | 'important' | 'urgent';
-    targetHostelId?: string;
-    pinned?: boolean;
-  }
+  rawPayload: unknown
 ): Announcement {
   assertMessManager(user);
+  const payload = ensurePlainObject(rawPayload);
 
-  const title = (payload.title ?? '').trim();
-  const content = (payload.content ?? '').trim();
+  const title = requireNonEmptyString(payload.title, 'Announcement title');
+  const content = requireNonEmptyString(payload.content, 'Announcement content');
   if (title.length < 4 || title.length > 120) {
     throw new ValidationError('Announcement title must be between 4 and 120 characters');
   }
@@ -485,11 +491,14 @@ export function publishMessAnnouncement(
     throw new ValidationError('Announcement content must be between 10 and 600 characters');
   }
 
-  let targetHostelId = payload.targetHostelId?.trim() || 'all';
+  let targetHostelId = optionalTrimmedString(payload.targetHostelId, 'Target hostel') ?? 'all';
   if (user.role === 'warden') {
     const scope = user.assignedHostelIds ?? [];
+    if (scope.length === 0) {
+      throw new ForbiddenError('No assigned hostel scope found for your warden account');
+    }
     if (targetHostelId === 'all') {
-      targetHostelId = scope[0] ?? 'all';
+      targetHostelId = scope[0];
     } else if (!scope.includes(targetHostelId)) {
       throw new ForbiddenError('Wardens can only publish mess notices to their assigned hostel(s)');
     }

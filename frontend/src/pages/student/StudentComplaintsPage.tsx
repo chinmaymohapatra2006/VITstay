@@ -57,6 +57,7 @@ export function StudentComplaintsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [complaints, setComplaints] = useState<MaintenanceComplaint[]>([]);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [stats, setStats] = useState<StudentComplaintStats>({
     total: 0,
     open: 0,
@@ -105,6 +106,7 @@ export function StudentComplaintsPage() {
       ]);
       setComplaints(listRes.complaints);
       setStats(statsRes.stats);
+      setHasLoaded(true);
       if (roomRes) {
         setDefaultLocation(`Room ${roomRes.room.roomNumber}, ${roomRes.hostel.name}`);
       }
@@ -355,7 +357,7 @@ export function StudentComplaintsPage() {
       </Card>
 
       {/* Complaint List */}
-      {loading ? (
+      {loading && !hasLoaded ? (
         <DashboardSkeleton />
       ) : error ? (
         <ErrorState title="Unable to load Complaints" message={error} onRetry={loadData} />
@@ -369,7 +371,10 @@ export function StudentComplaintsPage() {
               variant="primary"
               size="sm"
               leftIcon={<PlusCircle className="h-4 w-4" />}
-              onClick={() => setFormOpen(true)}
+              onClick={() => {
+                setFormInitialValues(undefined);
+                setFormOpen(true);
+              }}
             >
               Submit Complaint
             </Button>
@@ -567,6 +572,8 @@ export function StudentComplaintsPage() {
                   value={reopenReason}
                   onChange={(e) => setReopenReason(e.target.value)}
                   placeholder="Explain why the issue needs further attention..."
+                  minLength={5}
+                  maxLength={400}
                   required
                 />
                 <div className="flex justify-end gap-2">

@@ -13,14 +13,12 @@ import { authorizeRoles } from '../middleware/rbacMiddleware.js';
 
 const router = Router();
 
-router.use(authenticate);
-
-router.get('/visitors', authorizeRoles('student', 'warden', 'admin'), getVisitorsDetailed);
-router.get('/visitors/stats', authorizeRoles('student', 'warden', 'admin'), getVisitorStats);
-router.post('/visitors', authorizeRoles('student'), postVisitorRequest);
-router.patch('/visitors/:id/cancel', authorizeRoles('student'), patchCancelVisitor);
-router.patch('/visitors/:id/review', authorizeRoles('warden', 'admin'), patchReviewVisitor);
-router.patch('/visitors/:id/check-in', authorizeRoles('warden', 'admin'), patchCheckInVisitor);
-router.patch('/visitors/:id/check-out', authorizeRoles('warden', 'admin'), patchCheckOutVisitor);
+router.get('/visitors', authenticate, authorizeRoles('student', 'warden', 'admin'), getVisitorsDetailed);
+router.get('/visitors/stats', authenticate, authorizeRoles('student', 'warden', 'admin'), getVisitorStats);
+router.post('/visitors', authenticate, authorizeRoles('student'), postVisitorRequest);
+router.patch('/visitors/:id/cancel', authenticate, authorizeRoles('student'), patchCancelVisitor);
+router.patch('/visitors/:id/review', authenticate, authorizeRoles('warden', 'admin'), patchReviewVisitor);
+router.patch('/visitors/:id/check-in', authenticate, authorizeRoles('warden', 'admin'), patchCheckInVisitor);
+router.patch('/visitors/:id/check-out', authenticate, authorizeRoles('warden', 'admin'), patchCheckOutVisitor);
 
 export default router;

@@ -326,8 +326,11 @@ export function AdminHostelsPage() {
         <form id="create-hostel-form" onSubmit={handleCreateHostel} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Hostel Code *</label>
+              <label htmlFor="create-hostel-code" className="block text-xs font-semibold text-slate-700 mb-1">
+                Hostel Code *
+              </label>
               <Input
+                id="create-hostel-code"
                 required
                 placeholder="e.g., LH-D"
                 value={code}
@@ -335,8 +338,11 @@ export function AdminHostelsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Category *</label>
+              <label htmlFor="create-hostel-category" className="block text-xs font-semibold text-slate-700 mb-1">
+                Category *
+              </label>
               <Select
+                id="create-hostel-category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as 'Men' | 'Women')}
                 options={[
@@ -348,8 +354,11 @@ export function AdminHostelsPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Hostel Name *</label>
+            <label htmlFor="create-hostel-name" className="block text-xs font-semibold text-slate-700 mb-1">
+              Hostel Name *
+            </label>
             <Input
+              id="create-hostel-name"
               required
               placeholder="e.g., Coral Block (LH-D)"
               value={name}
@@ -359,8 +368,11 @@ export function AdminHostelsPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Floors *</label>
+              <label htmlFor="create-hostel-floors" className="block text-xs font-semibold text-slate-700 mb-1">
+                Floors *
+              </label>
               <Input
+                id="create-hostel-floors"
                 type="number"
                 min={1}
                 max={20}
@@ -370,8 +382,11 @@ export function AdminHostelsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Initial Wing *</label>
+              <label htmlFor="create-hostel-wing" className="block text-xs font-semibold text-slate-700 mb-1">
+                Initial Wing *
+              </label>
               <Input
+                id="create-hostel-wing"
                 required
                 value={initialBuildingName}
                 onChange={(e) => setInitialBuildingName(e.target.value)}
@@ -380,10 +395,11 @@ export function AdminHostelsPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor="create-hostel-mess" className="block text-xs font-semibold text-slate-700 mb-1">
               Assigned Dining Hall Name *
             </label>
             <Input
+              id="create-hostel-mess"
               required
               placeholder="e.g., Coral Terrace Dining"
               value={messHallName}
@@ -392,8 +408,11 @@ export function AdminHostelsPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Campus Location</label>
+            <label htmlFor="create-hostel-location" className="block text-xs font-semibold text-slate-700 mb-1">
+              Campus Location
+            </label>
             <Input
+              id="create-hostel-location"
               placeholder="e.g., East Academic Enclave"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
@@ -420,21 +439,30 @@ export function AdminHostelsPage() {
       >
         <form id="edit-hostel-form" onSubmit={handleUpdateHostel} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Hostel Name</label>
-            <Input required value={editName} onChange={(e) => setEditName(e.target.value)} />
+            <label htmlFor="edit-hostel-name" className="block text-xs font-semibold text-slate-700 mb-1">
+              Hostel Name
+            </label>
+            <Input id="edit-hostel-name" required value={editName} onChange={(e) => setEditName(e.target.value)} />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Dining Hall Name</label>
-            <Input required value={editMess} onChange={(e) => setEditMess(e.target.value)} />
+            <label htmlFor="edit-hostel-mess" className="block text-xs font-semibold text-slate-700 mb-1">
+              Dining Hall Name
+            </label>
+            <Input id="edit-hostel-mess" required value={editMess} onChange={(e) => setEditMess(e.target.value)} />
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Lead Warden</label>
-              <Input required value={editWarden} onChange={(e) => setEditWarden(e.target.value)} />
+              <label htmlFor="edit-hostel-warden" className="block text-xs font-semibold text-slate-700 mb-1">
+                Lead Warden
+              </label>
+              <Input id="edit-hostel-warden" required value={editWarden} onChange={(e) => setEditWarden(e.target.value)} />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+              <label htmlFor="edit-hostel-status" className="block text-xs font-semibold text-slate-700 mb-1">
+                Status
+              </label>
               <Select
+                id="edit-hostel-status"
                 value={editStatus}
                 onChange={(e) => setEditStatus(e.target.value as 'operational' | 'maintenance')}
                 options={[
@@ -465,8 +493,11 @@ export function AdminHostelsPage() {
       >
         <form id="add-block-form" onSubmit={handleAddBuilding} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Wing / Block Name *</label>
+            <label htmlFor="add-block-name" className="block text-xs font-semibold text-slate-700 mb-1">
+              Wing / Block Name *
+            </label>
             <Input
+              id="add-block-name"
               required
               placeholder="e.g., South Annex"
               value={blockName}
@@ -474,8 +505,11 @@ export function AdminHostelsPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Floors *</label>
+            <label htmlFor="add-block-floors" className="block text-xs font-semibold text-slate-700 mb-1">
+              Floors *
+            </label>
             <Input
+              id="add-block-floors"
               type="number"
               min={1}
               max={20}

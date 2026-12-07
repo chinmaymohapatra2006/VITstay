@@ -12,6 +12,7 @@ import {
 import { AuthenticatedRequest, MessMeal } from '../types/index.js';
 import { UnauthorizedError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
+import { ensurePlainObject, requireEnumValue, requireNonEmptyString } from '../utils/validation.js';
 
 export function getMessMenuDetailed(
   req: AuthenticatedRequest,
@@ -89,10 +90,11 @@ export function postCopyMessMenu(
 ): void {
   try {
     if (!req.user) throw new UnauthorizedError();
+    const body = ensurePlainObject(req.body);
     const dayEntry = copyMessDayMenu(
       req.user,
-      String(req.body?.sourceDay ?? ''),
-      String(req.body?.targetDay ?? '')
+      requireNonEmptyString(body.sourceDay, 'Source day'),
+      requireNonEmptyString(body.targetDay, 'Target day')
     );
     sendSuccess(res, { dayMenu: dayEntry }, 'Mess menu copied');
   } catch (err) {
@@ -107,7 +109,12 @@ export function patchMessDayPublication(
 ): void {
   try {
     if (!req.user) throw new UnauthorizedError();
-    const status = req.body?.publicationStatus === 'draft' ? 'draft' : 'published';
+    const body = ensurePlainObject(req.body);
+    const status = requireEnumValue(
+      body.publicationStatus,
+      ['published', 'draft'] as const,
+      'Publication status'
+    );
     const dayEntry = setMessDayPublicationStatus(req.user, String(req.params.day), status);
     sendSuccess(res, { dayMenu: dayEntry }, `Menu status set to ${status}`);
   } catch (err) {

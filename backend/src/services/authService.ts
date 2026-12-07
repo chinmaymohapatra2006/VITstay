@@ -152,7 +152,7 @@ export function getDemoAccountHints(): DemoAccountHint[] {
   const primaryIds = ['user-student-1', 'user-warden-1', 'user-admin-1'];
   return primaryIds
     .map((id) => store.users.find((u) => u.id === id))
-    .filter((u): u is NonNullable<typeof u> => Boolean(u))
+    .filter((u): u is NonNullable<typeof u> => Boolean(u && u.status === 'active'))
     .map((u) => ({
       role: u.role as PrimaryLoginRole,
       label: u.role === 'student' ? 'Student Demo' : u.role === 'warden' ? 'Warden Demo' : 'Admin Demo',

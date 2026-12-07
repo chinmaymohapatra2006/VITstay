@@ -103,6 +103,10 @@ export function AdminMessPage() {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    if (items.length === 0) {
+      showToast({ title: 'Enter at least one dish item', variant: 'error' });
+      return;
+    }
     const dietaryTags = tagsText
       .split(',')
       .map((s) => s.trim())

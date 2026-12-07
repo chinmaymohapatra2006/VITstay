@@ -152,9 +152,12 @@ export interface WardenComplaintStats {
   total: number;
   submitted: number;
   underReview: number;
+  assigned: number;
+  acknowledged: number;
   unassigned: number;
   inProgress: number;
   onHold: number;
+  resolutionSubmitted: number;
   resolved: number;
   overdue: number;
   urgent: number;
@@ -371,6 +374,6 @@ export interface ActivityLog {
   actorName: string;
   actorRole: UserRole;
   action: string;
-  category: 'auth' | 'leave' | 'complaint' | 'visitor' | 'room' | 'announcement';
+  category: 'auth' | 'leave' | 'complaint' | 'visitor' | 'room' | 'mess' | 'announcement';
   timestamp: string;
 }

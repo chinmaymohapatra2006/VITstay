@@ -36,7 +36,7 @@ export function PortalShell({ role, portalSubtitle }: PortalShellProps) {
       title: 'Signed out',
       description: 'Your VITStay session has been cleared.',
     });
-    navigate('/login', { replace: true });
+    navigate(role === 'staff' ? '/staff/login' : '/login', { replace: true });
   };
 
   return (

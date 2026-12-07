@@ -1,4 +1,4 @@
-import { getAvailableHostelServices, getAvailableRoomsForStudentTool, getComplaintByCodeOrId, getHostelAnnouncements, getHostelGuidance, getImportantAnnouncements, getMealTimings, getMessMenuForDay, getMyComplaints, getMyLeaveRequests, getMyNotificationsTool, getMyRoomChangeRequestsTool, getMyRoomDetails, getMyRoommates, getMyStudentProfile, getMyVisitorRequests, getPendingComplaints, getTodayMessMenu, getWeeklyMessMenu, searchAnnouncementsTool, searchMessItemsTool, submitComplaintFromAssistant, submitMessFeedbackFromAssistant, submitRoomChangeFromAssistant, submitVisitorFromAssistant, } from './assistantTools.js';
+import { getAvailableHostelServices, getAvailableRoomsForStudentTool, getComplaintByCodeOrId, getHostelAnnouncements, getHostelGuidance, getImportantAnnouncements, getLocalFutureIsoDate, getLocalTodayIsoDate, getMealTimings, getMessMenuForDay, getMyComplaints, getMyLeaveRequests, getMyNotificationsTool, getMyRoomChangeRequestsTool, getMyRoomDetails, getMyRoommates, getMyStudentProfile, getMyVisitorRequests, getPendingComplaints, getTodayMessMenu, getWeeklyMessMenu, searchAnnouncementsTool, searchMessItemsTool, submitComplaintFromAssistant, submitMessFeedbackFromAssistant, submitRoomChangeFromAssistant, submitVisitorFromAssistant, } from './assistantTools.js';
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 function capitalize(word) {
     return word.charAt(0).toUpperCase() + word.slice(1);
@@ -101,45 +101,62 @@ export function processStudentQuery(user, rawMessage, prevContext = {}) {
             };
         }
         if (isConfirm && actionType === 'create_complaint') {
-            const created = submitComplaintFromAssistant(user, draftPayload);
-            return {
-                intent: 'complaint_issue_guidance',
-                content: `Complaint **${created.ticketCode}** has been submitted successfully!\n\n• **Title:** ${created.title}\n• **Category:** ${created.category}\n• **Priority:** ${formatStatus(created.priority)}\n• **Status:** ${formatStatus(created.status)}\n\nYour Block Warden has been notified and you can track live progress anytime.`,
-                card: {
-                    kind: 'complaints',
-                    title: `Submitted Ticket ${created.ticketCode}`,
-                    items: [
+            try {
+                const created = submitComplaintFromAssistant(user, draftPayload);
+                return {
+                    intent: 'complaint_issue_guidance',
+                    content: `Complaint **${created.ticketCode}** has been submitted successfully!\n\n• **Title:** ${created.title}\n• **Category:** ${created.category}\n• **Priority:** ${formatStatus(created.priority)}\n• **Status:** ${formatStatus(created.status)}\n\nYour Block Warden has been notified and you can track live progress anytime.`,
+                    card: {
+                        kind: 'complaints',
+                        title: `Submitted Ticket ${created.ticketCode}`,
+                        items: [
+                            {
+                                ticketCode: created.ticketCode,
+                                title: created.title,
+                                category: created.category,
+                                priority: created.priority,
+                                status: created.status,
+                                updatedAt: created.updatedAt,
+                            },
+                        ],
+                    },
+                    actions: [
                         {
-                            ticketCode: created.ticketCode,
-                            title: created.title,
-                            category: created.category,
-                            priority: created.priority,
-                            status: created.status,
-                            updatedAt: created.updatedAt,
+                            id: 'act-view-cmp',
+                            label: 'View Complaint',
+                            type: 'navigate',
+                            targetRoute: `/student/complaints?ticket=${created.ticketCode}`,
+                        },
+                        {
+                            id: 'act-another-cmp',
+                            label: 'Submit Another Complaint',
+                            type: 'query',
+                            promptText: 'How do I submit a maintenance complaint?',
                         },
                     ],
-                },
-                actions: [
-                    {
-                        id: 'act-view-cmp',
-                        label: 'View Complaint',
-                        type: 'navigate',
-                        targetRoute: `/student/complaints?ticket=${created.ticketCode}`,
+                    suggestedFollowUps: ['Show my pending complaints', 'What is today’s mess menu?'],
+                    nextContext: {
+                        lastIntent: 'complaints_list',
+                        lastEntity: { ticketCode: created.ticketCode },
+                        pendingConfirmation: null,
                     },
-                    {
-                        id: 'act-another-cmp',
-                        label: 'Submit Another Complaint',
-                        type: 'query',
-                        promptText: 'How do I submit a maintenance complaint?',
-                    },
-                ],
-                suggestedFollowUps: ['Show my pending complaints', 'What is today’s mess menu?'],
-                nextContext: {
-                    lastIntent: 'complaints_list',
-                    lastEntity: { ticketCode: created.ticketCode },
-                    pendingConfirmation: null,
-                },
-            };
+                };
+            }
+            catch (err) {
+                return {
+                    intent: 'complaint_issue_guidance',
+                    content: `Could not submit the complaint: ${err instanceof Error ? err.message : 'Validation error'}. You can also review and submit on the Complaints page.`,
+                    actions: [
+                        {
+                            id: 'act-open-cmp-err',
+                            label: 'Open Complaints Page',
+                            type: 'navigate',
+                            targetRoute: '/student/complaints?new=1',
+                        },
+                    ],
+                    nextContext: { lastIntent: 'complaint_issue_guidance', pendingConfirmation: null },
+                };
+            }
         }
         if (isConfirm && actionType === 'create_room_change') {
             try {
@@ -251,8 +268,9 @@ export function processStudentQuery(user, rawMessage, prevContext = {}) {
             };
         }
     }
-    if (prevContext.lastIntent === 'mess_menu' ||
-        prevContext.lastIntent === 'mess_timings') {
+    const mentionsOtherDomain = /\b(announcement|announcements|notice|notices|visitor|visitors|guest|complaint|complaints|ticket|tickets|leave|outpass|roommate|room change|profile|notification|notifications|rule|rules)\b/.test(text);
+    if (!mentionsOtherDomain &&
+        (prevContext.lastIntent === 'mess_menu' || prevContext.lastIntent === 'mess_timings')) {
         const asksTimingOrWeekly = /\b(timing|timings|when is|what time|when are|served|weekly|week menu|full menu)\b/.test(text);
         const isShortFollowUp = !asksTimingOrWeekly &&
             text.length < 45 &&
@@ -264,13 +282,15 @@ export function processStudentQuery(user, rawMessage, prevContext = {}) {
             return handleMessMenuQuery(user, targetDay, targetMeal);
         }
     }
-    if (prevContext.lastIntent === 'complaints_list' ||
-        prevContext.lastIntent === 'complaint_detail') {
+    if ((prevContext.lastIntent === 'complaints_list' ||
+        prevContext.lastIntent === 'complaint_detail') &&
+        !/\b(leave|outpass|visitor|visitors|room change|announcement|announcements|notice)\b/.test(text)) {
         if (/\b(pending|active|open|in progress|unresolved)\b/.test(text) && text.length < 55) {
             return handleComplaintsQuery(user, true);
         }
     }
-    if (prevContext.lastIntent === 'announcements') {
+    if (prevContext.lastIntent === 'announcements' &&
+        !/\b(complaint|complaints|ticket|leave|outpass|visitor|visitors)\b/.test(text)) {
         if (/\b(important|urgent|pinned|priority)\b/.test(text) && text.length < 50) {
             return handleAnnouncementsQuery(user, true, annCategory);
         }
@@ -279,11 +299,13 @@ export function processStudentQuery(user, rawMessage, prevContext = {}) {
         }
     }
     if (prevContext.lastIntent === 'leave_status' &&
-        /\b(how|apply|new|submit|request|process)\b/.test(text)) {
+        /\b(how do i|how to|apply|submit new|create new|want to apply|need to apply|process)\b/.test(text) &&
+        !/\b(show|check|status|list|my leave|my outpass)\b/.test(text)) {
         return handleLeaveGuidance();
     }
     if (prevContext.lastIntent === 'visitor_status' &&
-        /\b(how|register|new|add|process)\b/.test(text)) {
+        /\b(how do i|how to|register|new|add|process)\b/.test(text) &&
+        !/\b(show|check|status|list|my visitor)\b/.test(text)) {
         return handleVisitorGuidance();
     }
     // 2. Greetings, Thanks, Farewell
@@ -442,7 +464,7 @@ export function processStudentQuery(user, rawMessage, prevContext = {}) {
     }
     // 5. Room Information (only when not reporting a room maintenance issue)
     const isMaintenanceProblemReport = Boolean(issueCategory &&
-        /\b(not working|broken|leaking|leak|slow|problem|issue|fault|damaged|tripping|flickering|what should i do)\b/.test(text));
+        /\b(not working|broken|leaking|leak|slow|problem|issue|fault|damaged|tripping|flickering|stopped|loose|clogged|choked|dirty|what should i do)\b/.test(text));
     if (!isMaintenanceProblemReport &&
         !/\b(service|services|rule|rules|announcement|announcements|notice|notices)\b/.test(text) &&
         /\b(my room|what room|which room|room details|room number|room assignment|assigned room|assigned to|room am i|what hostel|which hostel|hostel name|my block|my bed|my floor|room capacity)\b/.test(text)) {
@@ -532,9 +554,20 @@ export function processStudentQuery(user, rawMessage, prevContext = {}) {
             nextContext: { lastIntent: 'mess_menu', lastEntity: { day: weekly.todayDay } },
         };
     }
-    // 7.5. Mess Feedback Draft
+    // 7.5. Mess Feedback Draft & Guidance
     if (/\b(rate|rating|feedback|review|comment)\b/.test(text) &&
         /\b(mess|breakfast|lunch|snacks|dinner|food|meal)\b/.test(text)) {
+        if (/\b(how do i|how to|show|view|check|list|can i)\b/.test(text)) {
+            return {
+                intent: 'mess_feedback_guidance',
+                content: 'You can submit meal ratings and feedback right here in chat or on the **Mess Menu** page:\n\n• Example in chat: *"Rate lunch 5/5 — paneer and dal were fresh today"* or *"Submit mess feedback for dinner 4 stars"*.\n• Or open the **Mess Menu** page to rate any meal and see dining feedback.',
+                actions: [
+                    { id: 'act-mess-pg', label: 'Open Mess Portal', type: 'navigate', targetRoute: '/student/mess-menu' },
+                ],
+                suggestedFollowUps: ['Rate today lunch 5/5 — food was great', "What is today's menu?"],
+                nextContext: { lastIntent: 'mess_feedback_guidance' },
+            };
+        }
         return handleMessFeedbackDraft(user, rawMessage, mealEntity);
     }
     // 7.6. Mess Item Search ("when do we have biryani", "search menu for paneer")
@@ -542,7 +575,9 @@ export function processStudentQuery(user, rawMessage, prevContext = {}) {
     if (messSearchMatch &&
         (/\b(mess|menu|food|meal|biryani|dosa|paneer|idli|paratha|samosa|halwa|rajma|chole|jain|egg)\b/.test(text) ||
             text.includes('mess'))) {
-        const keyword = messSearchMatch[1].replace(/\b(in\s+mess|on\s+menu|today|this\s+week)\b/gi, '').trim();
+        const keyword = messSearchMatch[1]
+            .replace(/\b(in\s+mess|on\s+menu|today|tomorrow|this\s+week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/gi, '')
+            .trim();
         if (keyword.length >= 3) {
             const res = searchMessItemsTool(user, keyword);
             if (res.searchMatches.length === 0) {
@@ -830,6 +865,19 @@ export function processStudentQuery(user, rawMessage, prevContext = {}) {
 }
 function handleMessMenuQuery(user, dayName, mealType) {
     const menuData = dayName ? getMessMenuForDay(user, dayName) : { ...getTodayMessMenu(user), isToday: true };
+    if (menuData.meals.length === 0) {
+        return {
+            intent: 'mess_menu',
+            content: menuData.requestedUnavailable
+                ? `The mess menu for **${menuData.day}** is currently not published yet. Please check back later or browse published days on the Mess Menu page.`
+                : `No published meals are currently available for **${menuData.day}** at **${menuData.messHallName}**.`,
+            actions: [
+                { id: 'act-mess', label: 'View Mess Menu', type: 'navigate', targetRoute: '/student/mess-menu' },
+            ],
+            suggestedFollowUps: ['Show mess timings', 'View weekly menu'],
+            nextContext: { lastIntent: 'mess_menu', lastEntity: { day: menuData.day } },
+        };
+    }
     if (mealType) {
         const meal = menuData.meals.find((m) => m.mealType === mealType);
         if (!meal) {
@@ -965,9 +1013,10 @@ function handleMaintenanceIssueDraft(user, rawMessage, issueCategory) {
     const location = `Room ${roomData.room.roomNumber}, ${roomData.hostel.name}`;
     const suggestedPriority = detectSuggestedPriority(rawMessage.toLowerCase());
     const title = cleanIssue.length > 80 ? `${cleanIssue.slice(0, 77)}...` : capitalize(cleanIssue);
-    const description = cleanIssue.length >= 12
+    const rawDescription = cleanIssue.length >= 12
         ? `${capitalize(cleanIssue)} (Reported via VITStay Assistant for ${location}).`
         : `${capitalize(cleanIssue)} reported in ${location}. Please inspect and resolve.`;
+    const description = rawDescription.slice(0, 1000);
     const payload = {
         title,
         category,
@@ -1135,6 +1184,7 @@ function handleLeaveGuidance() {
 }
 function handleVisitorGuidance() {
     const guidance = getHostelGuidance('visitor');
+    const sampleDate = getLocalFutureIsoDate(1);
     return {
         intent: 'visitor_guidance',
         content: `**${guidance.title}**\n${guidance.summary}\n\n${guidance.points
@@ -1150,7 +1200,7 @@ function handleVisitorGuidance() {
         ],
         suggestedFollowUps: [
             'Has my visitor request been approved?',
-            'Register visitor Sanjay Rao (Father, +91 9811199887) on 2026-12-06 from 10:00 to 13:00 for family visit',
+            `Register visitor Sanjay Rao (Father, +91 9811199887) on ${sampleDate} from 10:00 to 13:00 for family visit`,
         ],
         nextContext: { lastIntent: 'visitor_guidance' },
     };
@@ -1181,9 +1231,13 @@ function handleRoomChangeDraft(user, rawMessage) {
         (preferredRoomType
             ? available.find((r) => r.type === preferredRoomType)
             : available[0]);
-    const reasonMatch = rawMessage.match(/(?:because|for|reason[:\s]+)\s*(.+)$/i);
-    const cleanReason = reasonMatch?.[1]?.trim() ||
-        (rawMessage.length > 25 ? rawMessage.trim() : 'Requesting quieter study environment and compatible room allocation');
+    const reasonMatch = rawMessage.match(/(?:because|reason[:\s]+)\s*(.+)$/i);
+    const extractedReason = reasonMatch?.[1]?.trim();
+    const cleanReason = extractedReason && extractedReason.length >= 8
+        ? extractedReason
+        : rawMessage.trim().length >= 25 && !/^(request|apply|submit)\s+a?\s*room\s*change$/i.test(rawMessage.trim())
+            ? rawMessage.trim()
+            : 'Requesting quieter study environment and compatible room allocation';
     const payload = {
         preferredHostelId: targetRoom?.hostelId ?? user.hostelId,
         preferredRoomId: targetRoom?.id,
@@ -1216,20 +1270,24 @@ function handleRoomChangeDraft(user, rawMessage) {
 }
 function handleVisitorDraft(user, rawMessage) {
     const dateMatch = rawMessage.match(/\b(\d{4}-\d{2}-\d{2})\b/);
-    const phoneMatch = rawMessage.match(/(\+?\d[\d\s-]{7,15}\d)/);
+    const messageWithoutDateOrTime = rawMessage
+        .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
+        .replace(/\b\d{2}:\d{2}\s*(?:to|-)\s*\d{2}:\d{2}\b/gi, ' ');
+    const phoneMatch = messageWithoutDateOrTime.match(/(\+?\d[\d\s-]{7,15}\d)/);
     const timeMatch = rawMessage.match(/(\d{2}:\d{2})\s*(?:to|-)\s*(\d{2}:\d{2})/i);
     const relMatch = rawMessage.match(/\b(Mother|Father|Sister|Brother|Guardian|Uncle|Aunt|Parent|Friend)\b/i);
-    const nameMatch = rawMessage.match(/visitor\s+([A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)*)/i);
-    const purposeMatch = rawMessage.match(/\bfor\s+([^,.;]+)$/i);
-    if (!nameMatch || !dateMatch) {
+    const nameMatch = rawMessage.match(/\bvisitor\s+([a-zA-Z][a-zA-Z.\s]{1,50}?)(?=\s*(?:\(|,|\bon\b|\bfrom\b|\bfor\b|\d|$))/i);
+    const purposeMatch = rawMessage.match(/\bfor\s+([^,.;]+?)(?=\s+(?:on|from|at)\b|$)/i);
+    const sampleDate = getLocalFutureIsoDate(1);
+    if (!nameMatch || !dateMatch || !phoneMatch) {
         return {
             intent: 'visitor_guidance',
-            content: 'I can register a visitor pass for you right here! Please include the **visitor name, relationship, phone number, and date (YYYY-MM-DD)** — for example:\n\n*"Register visitor Anita Sharma (Mother, +91 9811122334) on 2026-12-06 from 10:00 to 13:00 for family visit"*',
+            content: `I can register a visitor pass for you right here! Please include the **visitor name, relationship, phone number, and date (YYYY-MM-DD)** — for example:\n\n*"Register visitor Anita Sharma (Mother, +91 9811122334) on ${sampleDate} from 10:00 to 13:00 for family visit"*`,
             actions: [
                 { id: 'act-vis-pg', label: 'Open Visitor Form', type: 'navigate', targetRoute: '/student/visitors' },
             ],
             suggestedFollowUps: [
-                'Register visitor Sanjay Rao (Father, +91 9811199887) on 2026-12-06 from 10:00 to 13:00 for family visit',
+                `Register visitor Sanjay Rao (Father, +91 9811199887) on ${sampleDate} from 10:00 to 13:00 for family visit`,
             ],
             nextContext: { lastIntent: 'visitor_guidance' },
         };
@@ -1237,7 +1295,7 @@ function handleVisitorDraft(user, rawMessage) {
     const payload = {
         visitorName: nameMatch[1].trim(),
         relationship: relMatch ? capitalize(relMatch[1].toLowerCase()) : 'Family Guest',
-        visitorPhone: phoneMatch ? phoneMatch[1].trim() : '+91 98000 00000',
+        visitorPhone: phoneMatch[1].trim(),
         visitDate: dateMatch[1],
         expectedArrivalTime: timeMatch?.[1] ?? '10:00',
         expectedDepartureTime: timeMatch?.[2] ?? '13:00',
@@ -1277,7 +1335,7 @@ function handleMessFeedbackDraft(user, rawMessage, mealEntity) {
     const finalComment = comment.length >= 8
         ? capitalize(comment)
         : `Good overall quality and hygiene during ${mealType} service.`;
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalTodayIsoDate();
     const room = getMyRoomDetails(user);
     const payload = {
         date: todayStr,

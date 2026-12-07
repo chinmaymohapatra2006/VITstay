@@ -51,10 +51,11 @@ export function Topbar({
           <SearchInput
             value={quickSearch}
             onChange={setQuickSearch}
-            placeholder="Quick search (modules...)"
+            placeholder="Quick search..."
             onKeyDown={(e) => {
               if (e.key === 'Enter' && quickSearch.trim()) {
-                navigate(role === 'staff' ? `/staff/tasks?q=${encodeURIComponent(quickSearch.trim())}` : `/${role}/announcements`);
+                const qParam = encodeURIComponent(quickSearch.trim());
+                navigate(role === 'staff' ? `/staff/tasks?q=${qParam}` : `/${role}/announcements?q=${qParam}`);
               }
             }}
           />

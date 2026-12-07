@@ -34,10 +34,12 @@ import { formatDate, formatDateTime } from '../../utils/formatters';
 const STATUS_TABS = [
   { key: 'all', label: 'All' },
   { key: 'pending', label: 'Pending Review' },
+  { key: 'under_review', label: 'Under Review' },
   { key: 'approved', label: 'Approved' },
   { key: 'checked_in', label: 'Checked In Now' },
   { key: 'checked_out', label: 'Checked Out' },
   { key: 'rejected', label: 'Rejected' },
+  { key: 'cancelled', label: 'Cancelled' },
 ] as const;
 
 export function WardenVisitorsPage() {
@@ -48,10 +50,11 @@ export function WardenVisitorsPage() {
   const [dateFilter, setDateFilter] = useState('');
   const [search, setSearch] = useState('');
 
-  // Reject Modal
+  // Reject Modal & Busy Guard
   const [rejectTarget, setRejectTarget] = useState<VisitorRequest | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const fetcher = useCallback(async () => {
     const [visRes, statsRes] = await Promise.all([
@@ -86,6 +89,8 @@ export function WardenVisitorsPage() {
   }, [visitors, statusFilter, dateFilter, search]);
 
   const handleApprove = async (v: VisitorRequest) => {
+    if (busyId) return;
+    setBusyId(v.id);
     try {
       await visitorService.reviewVisitor(v.id, {
         decision: 'approve',
@@ -103,6 +108,8 @@ export function WardenVisitorsPage() {
         description: err instanceof Error ? err.message : undefined,
         variant: 'error',
       });
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -131,6 +138,8 @@ export function WardenVisitorsPage() {
   };
 
   const handleCheckIn = async (v: VisitorRequest) => {
+    if (busyId) return;
+    setBusyId(v.id);
     try {
       await visitorService.checkInVisitor(v.id, 'Photo ID verified at block reception');
       showToast({ title: `${v.visitorName} (${v.visitorCode}) checked in`, variant: 'success' });
@@ -141,10 +150,14 @@ export function WardenVisitorsPage() {
         description: err instanceof Error ? err.message : undefined,
         variant: 'error',
       });
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleCheckOut = async (v: VisitorRequest) => {
+    if (busyId) return;
+    setBusyId(v.id);
     try {
       await visitorService.checkOutVisitor(v.id, 'Departed hostel campus');
       showToast({ title: `${v.visitorName} (${v.visitorCode}) checked out`, variant: 'success' });
@@ -155,6 +168,8 @@ export function WardenVisitorsPage() {
         description: err instanceof Error ? err.message : undefined,
         variant: 'error',
       });
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -316,6 +331,7 @@ export function WardenVisitorsPage() {
                         <Button
                           size="sm"
                           variant="outline"
+                          disabled={Boolean(busyId)}
                           leftIcon={<XCircle className="h-3.5 w-3.5 text-rose-600" />}
                           onClick={() => {
                             setRejectTarget(v);
@@ -327,6 +343,8 @@ export function WardenVisitorsPage() {
                         <Button
                           size="sm"
                           variant="primary"
+                          isLoading={busyId === v.id}
+                          disabled={Boolean(busyId)}
                           leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                           onClick={() => handleApprove(v)}
                         >
@@ -338,6 +356,8 @@ export function WardenVisitorsPage() {
                       <Button
                         size="sm"
                         variant="primary"
+                        isLoading={busyId === v.id}
+                        disabled={Boolean(busyId)}
                         leftIcon={<LogIn className="h-3.5 w-3.5" />}
                         onClick={() => handleCheckIn(v)}
                       >
@@ -348,6 +368,8 @@ export function WardenVisitorsPage() {
                       <Button
                         size="sm"
                         variant="secondary"
+                        isLoading={busyId === v.id}
+                        disabled={Boolean(busyId)}
                         leftIcon={<LogOut className="h-3.5 w-3.5" />}
                         onClick={() => handleCheckOut(v)}
                       >

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Bell, CheckCheck, ExternalLink } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { NOTIFICATIONS_UPDATED_EVENT } from '../../components/common/NotificationBell';
 import { PageHeader } from '../../components/common/PageHeader';
 import {
   Badge,
@@ -29,6 +30,7 @@ export function StaffNotificationsPage() {
   const handleMarkRead = async (id: string, link?: string) => {
     try {
       await staffService.markNotificationRead(id);
+      window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
       await refetch();
       if (link) navigate(link);
     } catch (err) {
@@ -44,6 +46,7 @@ export function StaffNotificationsPage() {
     setBusy(true);
     try {
       await staffService.markAllNotificationsRead();
+      window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
       showToast({ title: 'All notifications marked as read', variant: 'info' });
       await refetch();
     } catch (err) {

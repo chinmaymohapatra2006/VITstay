@@ -11,9 +11,12 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Card, Input } from '../../components/ui';
-import { getDashboardPathByRole, PRIMARY_LOGIN_ROLES } from '../../config/roles';
+import {
+  PRIMARY_LOGIN_ROLES,
+  resolvePostLoginPath,
+} from '../../config/roles';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { AuthLayout } from '../../layouts/AuthLayout';
@@ -30,6 +33,7 @@ export function LoginPage() {
   const { user, isAuthenticated, login } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [selectedRole, setSelectedRole] = useState<PrimaryLoginRole>('student');
   const [identifier, setIdentifier] = useState('');
@@ -57,7 +61,7 @@ export function LoginPage() {
   }, []);
 
   if (isAuthenticated && user) {
-    return <Navigate to={getDashboardPathByRole(user.role)} replace />;
+    return <Navigate to={resolvePostLoginPath(user.role, location.state)} replace />;
   }
 
   const handleSelectRole = (role: PrimaryLoginRole) => {
@@ -104,7 +108,7 @@ export function LoginPage() {
         title: `Welcome back, ${loggedInUser.fullName}`,
         description: `Signed in to VITStay ${selectedRole.toUpperCase()} portal.`,
       });
-      navigate(getDashboardPathByRole(loggedInUser.role), { replace: true });
+      navigate(resolvePostLoginPath(loggedInUser.role, location.state), { replace: true });
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Unable to sign in. Please check your credentials.';

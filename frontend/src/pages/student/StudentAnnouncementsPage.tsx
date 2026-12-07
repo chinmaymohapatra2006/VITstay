@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Eye, Megaphone, Pin, Shield } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../../components/common/PageHeader';
 import {
   Badge,
@@ -27,10 +28,18 @@ const CATEGORY_TABS = [
 ] as const;
 
 export function StudentAnnouncementsPage() {
+  const [searchParams] = useSearchParams();
   const [category, setCategory] = useState<string>('all');
   const [priority, setPriority] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
+
+  useEffect(() => {
+    const q = searchParams.get('q');
+    if (q !== null) {
+      setSearchQuery(q);
+    }
+  }, [searchParams]);
 
   const fetcher = useCallback(
     () =>
@@ -103,7 +112,7 @@ export function StudentAnnouncementsPage() {
         </div>
       </Card>
 
-      {loading ? (
+      {loading && !data ? (
         <DashboardSkeleton />
       ) : error ? (
         <ErrorState

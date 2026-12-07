@@ -11,6 +11,7 @@ import {
 import { AuthenticatedRequest } from '../types/index.js';
 import { UnauthorizedError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
+import { ensurePlainObject, optionalTrimmedString } from '../utils/validation.js';
 
 export function getVisitorsDetailed(
   req: AuthenticatedRequest,
@@ -82,10 +83,11 @@ export function patchReviewVisitor(
 ): void {
   try {
     if (!req.user) throw new UnauthorizedError();
+    const body = ensurePlainObject(req.body);
     const visitor = reviewVisitorRequest(req.user, String(req.params.id), {
-      decision: req.body?.decision,
-      remarks: req.body?.remarks,
-      rejectionReason: req.body?.rejectionReason,
+      decision: body.decision as 'under_review' | 'approve' | 'reject',
+      remarks: optionalTrimmedString(body.remarks, 'Remarks'),
+      rejectionReason: optionalTrimmedString(body.rejectionReason, 'Rejection reason'),
     });
     sendSuccess(res, { visitor }, 'Visitor request updated');
   } catch (err) {

@@ -42,11 +42,24 @@ export function Button({
   type = 'button',
   ...rest
 }: ButtonProps) {
+  const hasCustomBg = /\bbg-/.test(className);
+  const hasCustomBorder = /\bborder-/.test(className);
+  let resolvedVariantClasses = variantClasses[variant];
+  if (variant === 'primary' && (hasCustomBg || hasCustomBorder)) {
+    resolvedVariantClasses = [
+      hasCustomBg ? '' : 'bg-indigo-700 hover:bg-indigo-800',
+      'text-white focus-visible:ring-indigo-500 shadow-sm',
+      hasCustomBorder ? '' : 'border border-indigo-700',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+
   return (
     <button
       type={type}
       disabled={disabled || isLoading}
-      className={`inline-flex items-center justify-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-55 disabled:cursor-not-allowed ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      className={`inline-flex items-center justify-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-55 disabled:cursor-not-allowed ${resolvedVariantClasses} ${sizeClasses[size]} ${className}`}
       {...rest}
     >
       {isLoading ? <Loader2 className="h-4 w-4 animate-spin shrink-0" /> : leftIcon}

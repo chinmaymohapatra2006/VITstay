@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Megaphone, Pin, PlusCircle, Trash2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../../components/common/PageHeader';
 import {
   Badge,
@@ -36,9 +37,17 @@ export function AnnouncementsManagePage({
 }: AnnouncementsManagePageProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const [searchParams] = useSearchParams();
 
   const [category, setCategory] = useState('all');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('q') || '');
+
+  useEffect(() => {
+    const q = searchParams.get('q');
+    if (q !== null) {
+      setSearch(q);
+    }
+  }, [searchParams]);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -129,7 +138,7 @@ export function AnnouncementsManagePage({
     }
   };
 
-  if (loading) return <DashboardSkeleton />;
+  if (loading && !data) return <DashboardSkeleton />;
   if (error || !data) {
     return (
       <ErrorState title="Unable to load Announcements" message={error || 'Error'} onRetry={refetch} />
@@ -271,8 +280,11 @@ export function AnnouncementsManagePage({
       >
         <form id="publish-ann-form" onSubmit={handlePublish} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Title *</label>
+            <label htmlFor="ann-title" className="block text-xs font-semibold text-slate-700 mb-1">
+              Title *
+            </label>
             <Input
+              id="ann-title"
               required
               minLength={4}
               placeholder="e.g., Scheduled Water Tank Cleaning on Saturday"
@@ -282,8 +294,11 @@ export function AnnouncementsManagePage({
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+              <label htmlFor="ann-category" className="block text-xs font-semibold text-slate-700 mb-1">
+                Category
+              </label>
               <Select
+                id="ann-category"
                 value={annCategory}
                 onChange={(e) => setAnnCategory(e.target.value as Announcement['category'])}
                 options={[
@@ -296,8 +311,11 @@ export function AnnouncementsManagePage({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Priority</label>
+              <label htmlFor="ann-priority" className="block text-xs font-semibold text-slate-700 mb-1">
+                Priority
+              </label>
               <Select
+                id="ann-priority"
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as Announcement['priority'])}
                 options={[
@@ -309,10 +327,11 @@ export function AnnouncementsManagePage({
             </div>
             {isAdmin && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="ann-hostel" className="block text-xs font-semibold text-slate-700 mb-1">
                   Target Audience
                 </label>
                 <Select
+                  id="ann-hostel"
                   value={targetHostelId}
                   onChange={(e) => setTargetHostelId(e.target.value)}
                   options={[
@@ -324,8 +343,11 @@ export function AnnouncementsManagePage({
             )}
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Content *</label>
+            <label htmlFor="ann-content" className="block text-xs font-semibold text-slate-700 mb-1">
+              Content *
+            </label>
             <textarea
+              id="ann-content"
               rows={3}
               required
               minLength={10}

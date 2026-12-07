@@ -19,7 +19,7 @@ import { useFetch } from '../../hooks/useFetch';
 import { useToast } from '../../hooks/useToast';
 import { serviceDataService } from '../../services/serviceDataService';
 import { LeaveRequest, LeaveType } from '../../types/services';
-import { formatDate } from '../../utils/formatters';
+import { formatDate, getLocalTodayInputDate } from '../../utils/formatters';
 
 const LEAVE_STATUS_FILTERS = [
   { key: 'all', label: 'All' },
@@ -46,7 +46,7 @@ export function StudentLeavePage() {
   const [search, setSearch] = useState('');
   const [applyModalOpen, setApplyModalOpen] = useState(false);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getLocalTodayInputDate();
   const [leaveType, setLeaveType] = useState<LeaveType>('Weekend Outpass');
   const [fromDate, setFromDate] = useState(todayStr);
   const [toDate, setToDate] = useState(todayStr);
@@ -286,18 +286,22 @@ export function StudentLeavePage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Leave Type *</label>
+              <label htmlFor="leave-type" className="block text-xs font-semibold text-slate-700 mb-1">
+                Leave Type *
+              </label>
               <Select
+                id="leave-type"
                 value={leaveType}
                 onChange={(e) => setLeaveType(e.target.value as LeaveType)}
                 options={LEAVE_TYPE_OPTIONS}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="leave-destination" className="block text-xs font-semibold text-slate-700 mb-1">
                 Destination *
               </label>
               <Input
+                id="leave-destination"
                 required
                 minLength={3}
                 placeholder="e.g., Bengaluru (Family Residence)"
@@ -306,10 +310,11 @@ export function StudentLeavePage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="leave-from-date" className="block text-xs font-semibold text-slate-700 mb-1">
                 Departure Date *
               </label>
               <Input
+                id="leave-from-date"
                 type="date"
                 required
                 min={todayStr}
@@ -318,10 +323,11 @@ export function StudentLeavePage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="leave-to-date" className="block text-xs font-semibold text-slate-700 mb-1">
                 Return Date *
               </label>
               <Input
+                id="leave-to-date"
                 type="date"
                 required
                 min={fromDate}
@@ -330,20 +336,22 @@ export function StudentLeavePage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="leave-departure-time" className="block text-xs font-semibold text-slate-700 mb-1">
                 Departure Time
               </label>
               <Input
+                id="leave-departure-time"
                 placeholder="e.g., 04:00 PM"
                 value={departureTime}
                 onChange={(e) => setDepartureTime(e.target.value)}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="leave-return-time" className="block text-xs font-semibold text-slate-700 mb-1">
                 Expected Return Time
               </label>
               <Input
+                id="leave-return-time"
                 placeholder="e.g., 08:30 PM"
                 value={returnTime}
                 onChange={(e) => setReturnTime(e.target.value)}
@@ -352,8 +360,11 @@ export function StudentLeavePage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Reason *</label>
+            <label htmlFor="leave-reason" className="block text-xs font-semibold text-slate-700 mb-1">
+              Reason *
+            </label>
             <textarea
+              id="leave-reason"
               rows={3}
               required
               minLength={6}
