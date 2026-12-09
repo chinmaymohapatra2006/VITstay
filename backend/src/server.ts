@@ -17,3 +17,16 @@ server.on('error', (err: NodeJS.ErrnoException) => {
   }
   throw err;
 });
+
+function shutdown(signal: string) {
+  console.log(`[VITStay] Received ${signal}, shutting down HTTP server gracefully...`);
+  server.close(() => {
+    process.exit(0);
+  });
+  setTimeout(() => {
+    process.exit(0);
+  }, 5000).unref();
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

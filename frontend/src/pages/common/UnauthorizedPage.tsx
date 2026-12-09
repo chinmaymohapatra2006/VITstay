@@ -18,8 +18,9 @@ export function UnauthorizedPage() {
   };
 
   const handleSwitchAccount = async () => {
+    const targetLogin = user?.role === 'staff' ? '/staff/login' : '/login';
     await logout();
-    navigate('/login', { replace: true });
+    navigate(targetLogin, { replace: true });
   };
 
   return (
@@ -36,7 +37,7 @@ export function UnauthorizedPage() {
         <h1 className="mt-5 text-xl font-bold text-slate-900">Access Denied (403)</h1>
         <p className="mt-2 text-sm text-slate-600 leading-relaxed">
           Your account does not have permission to open this portal or route. VITStay enforces strict
-          role-based boundaries between Student, Warden, and Admin workspaces.
+          role-based boundaries between Student, Warden, Staff, and Admin workspaces.
         </p>
 
         {user && (

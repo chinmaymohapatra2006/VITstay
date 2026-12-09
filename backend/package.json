@@ -4,6 +4,9 @@
   "private": true,
   "description": "VITStay Backend API Server",
   "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",

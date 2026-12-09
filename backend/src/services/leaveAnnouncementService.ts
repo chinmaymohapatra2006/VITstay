@@ -334,6 +334,13 @@ export function toggleUserStatusForAdmin(
     throw new ValidationError('Administrators cannot deactivate their own active session account');
   }
   user.status = status === 'inactive' ? 'inactive' : 'active';
+  if (user.status === 'inactive') {
+    for (const [token, session] of store.sessions.entries()) {
+      if (session.userId === user.id) {
+        store.sessions.delete(token);
+      }
+    }
+  }
   if (user.staffId) {
     const staff = store.staff.find((s) => s.id === user.staffId);
     if (staff) staff.active = user.status === 'active';

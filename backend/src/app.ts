@@ -5,6 +5,13 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import apiRoutes from './routes/index.js';
 
+function matchesWildcardOrigin(origin: string, pattern: string): boolean {
+  const escaped = pattern
+    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '[^/]+');
+  return new RegExp(`^${escaped}$`, 'i').test(origin);
+}
+
 function isAllowedCorsOrigin(origin: string | undefined): boolean {
   if (!origin) return true;
   const configured = env.corsOrigin
@@ -14,7 +21,13 @@ function isAllowedCorsOrigin(origin: string | undefined): boolean {
 
   if (configured.includes('*')) return true;
   const normalizedOrigin = origin.replace(/\/+$/, '');
-  if (configured.includes(normalizedOrigin)) return true;
+  if (
+    configured.some((rule) =>
+      rule.includes('*') ? matchesWildcardOrigin(normalizedOrigin, rule) : rule === normalizedOrigin
+    )
+  ) {
+    return true;
+  }
 
   if (env.nodeEnv !== 'production') {
     try {
@@ -36,6 +49,7 @@ function isAllowedCorsOrigin(origin: string | undefined): boolean {
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(
     cors({

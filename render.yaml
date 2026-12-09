@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: vitstay-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_TTL_HOURS
+        value: "24"
+      - key: CORS_ORIGIN
+        sync: false

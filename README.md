@@ -59,9 +59,27 @@ npm --prefix frontend run dev
 ### Production Build Check
 
 ```bash
-npm --prefix backend run build
-npm --prefix frontend run build
+npm run typecheck
+npm run build
 ```
+
+---
+
+## Deploying to Production (Render + Vercel)
+
+1. **Backend on Render** (Blueprint config included in `render.yaml`):
+   - **Root Directory**: `backend`
+   - **Build Command**: `npm install && npm run build`
+   - **Start Command**: `npm start`
+   - **Health Check Path**: `/api/health`
+   - **Environment Variables**: `NODE_ENV=production`, `SESSION_TTL_HOURS=24`, `CORS_ORIGIN=https://<your-vercel-domain>.vercel.app` (supports comma-separated URLs or wildcard patterns like `https://*.vercel.app`). Leave `PORT` unset so Render injects it automatically.
+2. **Frontend on Vercel** (SPA routing configured in `frontend/vercel.json`):
+   - **Root Directory**: `frontend`
+   - **Framework Preset**: `Vite`
+   - **Build Command**: `npm run build`
+   - **Output Directory**: `dist`
+   - **Environment Variables**: `VITE_API_BASE_URL=https://<your-render-service>.onrender.com/api`, `VITE_APP_NAME=VITStay`
+3. After Vercel finishes building, set `CORS_ORIGIN` in Render to your exact Vercel URL and redeploy/restart the backend service.
 
 ---
 
